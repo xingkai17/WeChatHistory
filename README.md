@@ -2,7 +2,7 @@
   <h1>WeChatHistory · 微信历史采样</h1>
   <p><strong>把在电脑微信上看过的消息，整理成能搜索、能追溯的本地档案。</strong></p>
   <p>macOS / Windows 10、11（试用） · 微信 4.x · 纯被动采集 · 本机 OCR · 可选离线 AI</p>
-  <p><a href="docs/install.md"><strong>macOS 安装</strong></a> · <a href="docs/windows.md"><strong>Windows 安装</strong></a> · <a href="#什么时候采集">采集场景</a> · <a href="#采集处理流程">处理流程</a> · <a href="#识别和去重逻辑">识别与去重</a> · <a href="#后台-ai-处理">后台 AI</a> · <a href="#查看运行状态">运行状态</a> · <a href="#三步上手">三步上手</a> · <a href="docs/collection.md">采集说明</a> · <a href="docs/assistant.md">工作助手</a> · <a href="docs/install.md#常见问题">常见问题</a></p>
+  <p><a href="docs/install.md"><strong>macOS 安装</strong></a> · <a href="docs/windows.md"><strong>Windows 安装</strong></a> · <a href="docs/mcp.md">Codex 查询</a> · <a href="#什么时候采集">采集场景</a> · <a href="#采集处理流程">处理流程</a> · <a href="#识别和去重逻辑">识别与去重</a> · <a href="#后台-ai-处理">后台 AI</a> · <a href="#查看运行状态">运行状态</a> · <a href="#三步上手">三步上手</a> · <a href="docs/collection.md">采集说明</a> · <a href="docs/assistant.md">工作助手</a> · <a href="docs/install.md#常见问题">常见问题</a></p>
 </div>
 
 ![本地历史记录页，左侧搜索会话，右侧按群成员查看消息和时间](docs/images/history.png)
@@ -18,6 +18,12 @@
 | 今天还有什么没跟进？ | 在「工作助手」核对待办、承诺和疑似解决的后续消息，设置提醒。 |
 | 怎么用自己的语气回复？ | 在「我的语言画像」查看常用表达，在「帮我回复」填写意图，编辑后复制草稿。 |
 | 一周讨论了哪些工作？ | 装好本地模型后，在「日报周报」查看汇总，或在「工作知识库」提问并核对出处。 |
+
+## 在 Codex 中查询聊天记录
+
+按 [MCP 接入指南](docs/mcp.md) 注册 `wechat_history` 后，可以直接问「我本周答应跟进哪些事？请按会话列出依据和待确认项」。支持会话查找、正文检索、上下文回看和聚合统计。
+
+服务只读归档，不操作微信。**工具返回内容会进入 Codex 模型上下文**，只需要数字时请用 `analyze_activity`。
 
 ## Windows 10 / 11 快速开始
 
