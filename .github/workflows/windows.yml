@@ -24,9 +24,12 @@ jobs:
       - name: Install and initialize
         shell: cmd
         run: call windows.cmd install
+      - name: Verify tray dependencies without starting capture
+        shell: pwsh
+        run: '& ".\安装并启动.cmd" --check'
       - name: Check passive collector and archive
         shell: cmd
-        run: .venv\Scripts\python.exe -m unittest -v tests.test_windows tests.test_viewer tests.test_previews
+        run: .venv\Scripts\python.exe -m unittest -v tests.test_desktop tests.test_providers tests.test_windows tests.test_viewer tests.test_previews
       - name: Open local viewer on empty archive
         shell: pwsh
         run: |

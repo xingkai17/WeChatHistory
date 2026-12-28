@@ -45,3 +45,8 @@
 #peer{flex:1}
 #linked button{margin-left:auto}
 #records .follow{border-left:3px solid #58a48b}
+.modelChoice{max-width:185px;border:1px solid #cfe2dd;border-radius:8px;padding:6px;color:var(--green);background:white}
+#modelConfirm{border:0;border-radius:16px;max-width:min(640px,90vw);padding:24px;color:inherit}
+#modelConfirm::backdrop{background:#102d4080}
+#outbound{max-height:46vh;overflow:auto;background:var(--wash);white-space:pre-wrap;padding:16px;border-radius:10px;overflow-wrap:anywhere}
+#modelConfirm button:last-child{background:var(--green);color:white}

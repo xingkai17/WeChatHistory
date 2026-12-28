@@ -42,7 +42,7 @@
   <div class="profile-head"><h2 id="replyTitle">按我的风格回复</h2><button id="closeReply" aria-label="关闭回复">×</button></div>
   <div class="profile-body">
     <div class="scope" id="replyScope"></div>
-    <div class="tools"><select aria-label="回复场景" id="replyScene"></select><button id="fromChat">带入所选会话</button></div>
+    <div class="tools"><select aria-label="回复场景" id="replyScene"></select><select class="modelChoice" aria-label="回复模型"><option value="">本地 MLX</option></select><button id="fromChat">带入所选会话</button></div>
     <details id="contextBox" hidden><summary>本次回复上下文</summary><pre id="context"></pre></details>
     <label for="incoming">对方说</label>
     <textarea id="incoming" rows="4" maxlength="3000" placeholder="粘贴对方发来的消息" autofocus></textarea>
@@ -68,7 +68,7 @@
   </div>
 </dialog>
 <dialog id="desk" aria-label="工作助手">
-  <div class="profile-head"><h2>工作助手</h2><small id="health"></small><button id="exitDesk" aria-label="关闭助手">×</button></div>
+  <div class="profile-head"><h2>工作助手</h2><select class="modelChoice" aria-label="助手模型"><option value="">本地 MLX</option></select><small id="health"></small><button id="exitDesk" aria-label="关闭助手">×</button></div>
   <div class="desk-body">
     <div id="background" role="status">正在检查本机分析进度</div>
     <nav id="tabs"><button data-view="knowledge">工作知识库</button><button data-view="tasks">待办与承诺</button><button data-view="reports">日报周报</button><button data-view="contacts">联系人记忆</button><button data-view="coverage">采集覆盖</button></nav>
@@ -95,6 +95,15 @@
     <button id="more" hidden>查看更多</button>
     <p class="method">只读本地采集片段。规则提取和模型归纳可能有误，请核对原文。任务状态与联系人关联仅保存在当前浏览器。</p>
   </div>
+</dialog>
+<dialog id="modelConfirm">
+  <form method="dialog">
+    <h2>确认本次模型请求</h2>
+    <p id="destination"></p>
+    <p>以下内容将交给所选服务处理，可能包含聊天原文和姓名。取消不会发送。</p>
+    <pre id="outbound"></pre>
+    <div class="tools"><button value="cancel" autofocus>取消</button><button value="yes">确认发送本次内容</button></div>
+  </form>
 </dialog>
 <script src="/insights.js"></script>
 <script src="/desk.js"></script>

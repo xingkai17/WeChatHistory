@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from analysis.analyst import Analyst
+from analysis import providers
 from analysis.local_model import infer
 from collector.member_names import resolve_members
 from collector.previews import coverage
@@ -120,7 +121,12 @@ class Viewer(BaseHTTPRequestHandler):
                 raise ValueError
             self.connection.settimeout(10)
             payload = json.loads(self.rfile.read(size))
-            result = analysis.search(payload) if self.path == "/api/search" else infer(ROOT / "ai", payload)
+            if self.path == "/api/search":
+                result = analysis.search(payload)
+            elif isinstance(payload, dict) and "provider" in payload:
+                result = providers.generate(ROOT, payload)
+            else:
+                result = infer(ROOT / "ai", payload)
         except (ValueError, RecursionError):
             return self.reply(400, "text/plain", b"Invalid input")
         except BlockingIOError:
@@ -139,12 +145,17 @@ class Viewer(BaseHTTPRequestHandler):
         if self.path in FILES:
             name, mime = FILES[self.path]
             return self.reply(200, mime, (ASSETS / name).read_bytes())
-        if self.path not in ("/api/history","/api/analysis","/api/coverage"):
+        if self.path not in ("/api/history","/api/analysis","/api/coverage","/api/models"):
             return self.reply(404, "text/plain", b"Not found")
         if self.headers.get("X-Archive-Viewer") != "1":
             return self.reply(403, "text/plain", b"Forbidden")
         try:
-            if self.path == "/api/coverage":
+            if self.path == "/api/models":
+                try:
+                    result = providers.options(ROOT)
+                except (OSError, ValueError):
+                    return self.reply(400, "text/plain", b"Invalid models.json")
+            elif self.path == "/api/coverage":
                 result = coverage(ROOT,snapshot(ROOT))
             elif self.path == "/api/analysis":
                 result = analysis.info

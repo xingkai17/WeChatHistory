@@ -40,7 +40,8 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
         constructor(title,options){window.notes.push({title,options});}
       };
     });
-    await p.goto('http://127.0.0.1:18765/#desk');
+    await p.route('**/api/models',route=>route.fulfill({json:[{name:'示例',model:'demo',url:'https://model.example/v1/chat/completions'}]}));
+    await p.goto((process.env.WX_VIEWER_URL||'http://127.0.0.1:18765')+'/#desk');
     const tab=name=>p.click('[data-view="'+name+'"]');
     await p.waitForSelector('#records article');
     await tab('coverage');
@@ -119,6 +120,17 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     assert.equal(last.task,'reply');
     assert.match(last.content,/今天上线么/);
     assert.doesNotMatch(last.content,/独立片段|小林/);
+    await p.selectOption('#reply .modelChoice',{label:'示例 · demo'});
+    last=null;
+    await p.click('#aiReply');
+    assert.match(await p.innerText('#outbound'),/今天上线么/);
+    await p.click('#modelConfirm button[value=cancel]');
+    assert.equal(last,null);
+    await p.click('#aiReply');
+    await p.click('#modelConfirm button[value=yes]');
+    await p.waitForSelector('#candidate0');
+    assert.equal(last.confirmed,true);
+    assert.equal(last.provider.model,'demo');
     assert.deepEqual(errors,[]);
     console.log('工作助手页面测试通过');
   } finally {await browser.close();}

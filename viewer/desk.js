@@ -8,10 +8,45 @@ function downloadSkill() {
   link.download='SKILL.md'; link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),5000);
 }
+let providers=[];
+async function initModels(){
+  const choices=[...document.querySelectorAll('.modelChoice')];
+  try{
+    const res=await fetch('/api/models',{headers:{'X-Archive-Viewer':'1'}});
+    if(!res.ok) throw Error();
+    providers=await res.json();
+    for(const select of choices) {
+      providers.forEach((p,i)=>select.add(new Option(p.name+' · '+p.model,String(i))));
+      select.onchange=()=>{
+        choices.forEach(s=>s.value=select.value);
+        $('aiReply').textContent=select.value?'AI 回复':'本地 AI 回复';
+        $('ask').textContent=select.value?'AI 问答':'本地 AI 问答';
+        clearDrafts(); deskVersion++; $('answer').hidden=true;
+      };
+    }
+  }catch{for(const s of choices)s.options[0].textContent='本地 MLX · 未加载配置';}
+}
+function confirmRequest(provider,text){
+  const dialog=$('modelConfirm');
+  $('destination').textContent=provider.model+' · '+provider.url;
+  $('outbound').textContent=text;
+  dialog.returnValue='cancel';
+  return new Promise(resolve=>{
+    dialog.onclose=()=>{ $('outbound').textContent='';resolve(dialog.returnValue==='yes'); };
+    dialog.showModal();
+  });
+}
 async function model(task,content) {
+  const payload={task,content:content.slice(0,6000)};
+  const choice=document.querySelector('.modelChoice').value;
+  if(choice) {
+    const provider=providers[Number(choice)];
+    if(!provider || !await confirmRequest(provider,payload.content)) throw Error('已取消发送');
+    Object.assign(payload,{provider,confirmed:true});
+  }
   const res=await fetch('/api/model',{method:'POST',headers:{'Content-Type':'application/json','X-Archive-Viewer':'1'},
-    body:JSON.stringify({task,content:content.slice(0,6000)})});
-  if(!res.ok) throw Error(res.status===429?'本地模型正在处理另一条请求，请稍后重试':'本地模型暂不可用，请使用规则结果');
+    body:JSON.stringify(payload)});
+  if(!res.ok) throw Error(res.status===429?'模型正忙，请稍后重试':'模型暂不可用，请检查配置或使用规则结果');
   return res.json();
 }
 function dropContext() {
@@ -40,12 +75,12 @@ async function aiDraft() {
   const version=replyVersion;
   const scene=$('replyScene').value;
   const context=contextChat?$('context').textContent:'';
-  $('replyStatus').textContent='正在本机生成…';
+  $('replyStatus').textContent='正在准备草稿…';
   try {
     const result=await model('reply',[styleLine(scenes[0]),styleLine(scene),'上文：'+context.slice(-1100),
       '对方：'+$('incoming').value.slice(-3000),'我的意图：'+$('intent').value].join('\n'));
     if(version!==replyVersion) return;
-    $('replyStatus').textContent='本地 AI 草稿，请核对后复制';
+    $('replyStatus').textContent='AI 草稿，请核对后复制';
     showDrafts([{label:'按我的风格',value:result}]);
   } catch(e) { if(version===replyVersion) $('replyStatus').textContent=e.message; }
 }
@@ -319,7 +354,7 @@ async function analyze(task) {
     const context=task==='ask'?neighbours(r,1,1).map(format).join(' / '):r.text.slice(0,320);
     return '['+position+'] '+source(r).slice(0,75)+' '+context;
   });
-  out.textContent='正在本机分析 '+data.length+' 条线索…';
+  out.textContent='正在准备分析 '+data.length+' 条线索…';
   try {
     const result=await model(task,(task==='ask'?'问题：'+question+'\n':'')+data.join('\n'));
     if(id!==deskVersion) return;
@@ -338,7 +373,7 @@ async function analyze(task) {
         return label+' · '+(i<0?'未确认':'['+(i+1)+'] '+sample[i].text.slice(0,320));
       }).join('\n');
     }
-    out.textContent='本地 AI · 请核对下方原文\n'+answer;
+    out.textContent='AI · 请核对下方原文\n'+answer;
   } catch(e) {if(id===deskVersion) out.textContent=e.message;}
 }
 
@@ -360,6 +395,7 @@ function refreshDesk() {
   }
 }
 function initDesk() {
+  initModels();
   for(const id of ['scene','replyScene']) for(const s of scenes) $(id).add(new Option(s,s));
   for(const k of ['全部分类',...Object.keys(kinds)]) $('kind').add(new Option(k,k));
   $('scene').onchange=renderProfile;
@@ -392,7 +428,7 @@ function initDesk() {
   $('copyReport').onclick=async()=>{
     const text=$('answer').textContent;
     try {
-      await navigator.clipboard.writeText((text.startsWith('本地 AI')?text+'\n\n':'')+reportText);
+      await navigator.clipboard.writeText((text.startsWith('AI ·')?text+'\n\n':'')+reportText);
       $('explain').textContent='已复制，请核对后使用';
     } catch { $('explain').textContent='请选中报告手动复制'; }
   };

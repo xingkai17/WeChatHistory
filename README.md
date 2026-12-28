@@ -5,6 +5,8 @@
   <p><a href="docs/install.md"><strong>macOS 安装</strong></a> · <a href="docs/windows.md"><strong>Windows 安装</strong></a> · <a href="docs/mcp.md">Codex 查询</a> · <a href="#什么时候采集">采集场景</a> · <a href="#采集处理流程">处理流程</a> · <a href="#识别和去重逻辑">识别与去重</a> · <a href="#后台-ai-处理">后台 AI</a> · <a href="#查看运行状态">运行状态</a> · <a href="#三步上手">三步上手</a> · <a href="docs/collection.md">采集说明</a> · <a href="docs/assistant.md">工作助手</a> · <a href="docs/install.md#常见问题">常见问题</a></p>
 </div>
 
+**首次使用** · [双击安装、托盘与登录启动](docs/desktop.md) · [选择本地或外部模型](docs/desktop.md#选择模型)
+
 ![本地历史记录页，左侧搜索会话，右侧按群成员查看消息和时间](docs/images/history.png)
 
 *图中为模拟会话。页面上的「微信显示」「推算」「采集于」分别标明时间来源。*
