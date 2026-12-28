@@ -340,8 +340,9 @@ function suggestReplies(message, intent, style) {
 
 function replyProfile() {
   const profile=sceneProfile($('replyScene').value);
-  const style=replyStyle(profile);
+  const style=learnedStyle(profile);
   $('replyScope').textContent=profile.n?'参考本人 '+profile.n+' 条样本 · '+(style.brief?'偏短句':'自然表达')+' · 生成时用「'+style.question+'」提问':'暂无有效样本，使用通用口语';
+  if($('learning').checked)$('replyScope').textContent+=' · 当前会话 '+(style.observed||0)+' 条 · 已采纳 '+(style.accepted||0)+' 条';
   return style;
 }
 function openReply() {
@@ -382,7 +383,12 @@ function showDrafts(drafts) {
         $('replyStatus').textContent='已选中草稿，请手动复制';
       }
     };
-    line.append(title,copy);
+    line.append(title);
+    if($('learning').checked){
+      const learn=actionButton('采纳并学习',()=>learnDraft(area.value,learn));
+      line.append(learn);
+    }
+    line.append(copy);
     $('drafts').append(line,area);
   });
   $('drafts').scrollIntoView({block:'nearest'});

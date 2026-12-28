@@ -61,7 +61,16 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     assert.equal(last.task,'ask');
     assert.match(last.content,/已修复/);
     assert.doesNotMatch(last.content,/独立片段/);
+    await tab('projects');
+    await p.fill('#projectTerm','支付');
+    await p.click('#addProject');
+    assert.equal(await p.locator('#records article').count(),3);
+    await p.selectOption('#projectType',{label:'变更记录'});
+    assert.equal(await p.locator('#records article').count(),1);
+    assert.match(await p.innerText('#records'),/调整接口/);
     await tab('tasks');
+    await p.selectOption('#state',{label:'疑似已解决'});
+    assert.match(await p.innerText('#records'),/我明天跟进支付问题/);
     await p.selectOption('#state',{label:'我的承诺'});
     assert.match(await p.innerText('#records'),/超 24 小时/);
     assert.equal(await p.evaluate(()=>notes.length),0);
@@ -83,6 +92,13 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     await p.selectOption('#state',{label:'到期提醒'});
     assert.match(await p.innerText('#records'),/已到期/);
     await p.click('#notify');
+    await p.click('.taskDetails summary');
+    assert.equal(await p.inputValue('.taskDetails input[aria-label=负责人]'),'我');
+    assert.match(await p.inputValue('.taskDetails input[type=datetime-local]'),/T18:00/);
+    await p.fill('.taskDetails input[aria-label=负责人]','项目负责人');
+    await p.getByText('保存并按截止时间提醒').click();
+    await p.selectOption('#state',{label:'我的承诺'});
+    assert.match(await p.innerText('#records'),/已确认 · 项目负责人/);
     await p.getByRole('button',{name:'完成',exact:true}).click();
     assert.doesNotMatch(await p.innerText('#records'),/我明天/);
     await p.reload();
@@ -90,6 +106,11 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     await tab('tasks');
     await p.selectOption('#state',{label:'已完成'});
     assert.match(await p.innerText('#records'),/我明天/);
+    await p.click('.taskDetails summary');
+    assert.match(await p.innerText('.taskDetails'),/已完成/);
+    await tab('projects');
+    assert.equal(await p.inputValue('#projectName'),'支付');
+    await p.click('#removeProject');
     await tab('reports');
     assert.doesNotMatch(await p.innerText('#records'),/需求文档/);
     await p.selectOption('#period',{label:'时间未知'});
@@ -131,6 +152,14 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     await p.waitForSelector('#candidate0');
     assert.equal(last.confirmed,true);
     assert.equal(last.provider.model,'demo');
+    await p.check('#learning');
+    await p.click('#generate');
+    await p.fill('#candidate0','看看明天再确认么');
+    await p.locator('#drafts button').filter({hasText:'采纳并学习'}).first().click();
+    assert.match(await p.innerText('#replyScope'),/已采纳 1 条/);
+    assert.doesNotMatch(await p.evaluate(()=>JSON.stringify(localStorage)),/看看明天再确认么/);
+    await p.click('#forget');
+    assert.match(await p.innerText('#replyScope'),/已采纳 0 条/);
     assert.deepEqual(errors,[]);
     console.log('工作助手页面测试通过');
   } finally {await browser.close();}

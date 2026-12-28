@@ -75,9 +75,11 @@ async function aiDraft() {
   const version=replyVersion;
   const scene=$('replyScene').value;
   const context=contextChat?$('context').textContent:'';
+  const style=replyProfile();
+  const hint=style.accepted||style.observed?'优先采用会话偏好，疑问词用「'+style.question+'」，常用「'+style.check+'」「'+style.ok+'」，'+(style.bare?'少用句末标点':'保留标点')+(style.brief?'，简短回答':''):'';
   $('replyStatus').textContent='正在准备草稿…';
   try {
-    const result=await model('reply',[styleLine(scenes[0]),styleLine(scene),'上文：'+context.slice(-1100),
+    const result=await model('reply',[styleLine(scenes[0]),styleLine(scene),hint,'上文：'+context.slice(-1100),
       '对方：'+$('incoming').value.slice(-3000),'我的意图：'+$('intent').value].join('\n'));
     if(version!==replyVersion) return;
     $('replyStatus').textContent='AI 草稿，请核对后复制';
@@ -209,10 +211,11 @@ function card(r,i,tag) {
       (m.sender==='me'?'我':m.label||r.chat.name)+'：'+m.body));
   };
   box.append(head,el('div','excerpt',r.text),detail);
-  const follow=r.chat.messages[r.m.followup];
+  const follow=r.chat.messages[r.m.followup??r.followup];
   if(follow && stateOf(r)==='待跟进') box.append(el('p','follow','疑似已解决 · 请确认后再标记完成\n'+
     (follow.sender==='me'?'我':follow.label||r.chat.name)+'：'+follow.body));
   if(r.task) {
+    if(view==='tasks') addTaskPanel(box,r);
     const actions=el('div','tools');
     const at=reminder(r), pending=stateOf(r)==='待跟进';
     const status=pending&&at?(overdue(r)?'已到期 · ':'提醒于 ')+stamp(at/1000,true):
@@ -226,6 +229,7 @@ function card(r,i,tag) {
         try {
           const key=taskKey(r);
           localStorage.setItem(key,state);
+          auditTask(r,state);
           if(state!=='待跟进') localStorage.removeItem(key+'.due');
         }
         catch { $('explain').textContent='无法保存，请允许本机浏览器存储'; return; }
@@ -314,6 +318,9 @@ function drawDesk() {
       selectedRows.sort((a,b)=>(a.time||Infinity)-(b.time||Infinity) || (a.chat===b.chat?a.i-b.i:0));
     }
     hint=(ask.trim()?(semanticFor===ask?'语义与关键词综合匹配':'关键词匹配'):'规则与语义分类')+' · AI 从全部匹配中选取最多 16 条相关原文作答。';
+  } else if(view==='projects') {
+    selectedRows=projectRows();
+    hint='按时间从早到晚排列，未知时间列在末尾。项目按标题与正文关键词匹配，自动候选取自【名称】或项目组前缀。';
   } else if(view==='tasks') {
     const state=$('state').value;
     selectedRows=records.filter(r=>{
@@ -323,7 +330,7 @@ function drawDesk() {
       if(stateOf(r)!=='待跟进') return false;
       if(state==='我的承诺') return r.pledged;
       if(state==='已设提醒') return reminder(r)>0;
-      if(state==='疑似已解决') return r.m.followup!=null;
+      if(state==='疑似已解决') return (r.m.followup??r.followup)!=null;
       return true;
     });
     hint=selectedRows.filter(overdue).length+' 项到期。默认 24 小时后提醒，时间未知可手动设置。群聊请求请核对。';
@@ -379,6 +386,7 @@ async function analyze(task) {
 
 function refreshDesk() {
   indexArchive(chats);
+  inferClosures();rebuildProjects();
   updateBadge();
   const menu=$('contact'), previous=menu.value;
   menu.replaceChildren();
@@ -387,6 +395,7 @@ function refreshDesk() {
   if(!$('links').hidden) renderLinks();
   $('health').textContent='本机 · '+records.length+' 条 · '+clock(Date.now()/1000,true);
   if($('desk').open) {
+    if($('desk').querySelector('.taskDetails[open]')) return;
     if($('answer').hidden) {
       drawDesk();
       if(view==='knowledge' && $('question').value.trim()) searchAll();
@@ -395,7 +404,7 @@ function refreshDesk() {
   }
 }
 function initDesk() {
-  initModels();
+  initModels(); initWorkspace();
   for(const id of ['scene','replyScene']) for(const s of scenes) $(id).add(new Option(s,s));
   for(const k of ['全部分类',...Object.keys(kinds)]) $('kind').add(new Option(k,k));
   $('scene').onchange=renderProfile;

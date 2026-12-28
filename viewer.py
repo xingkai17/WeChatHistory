@@ -19,6 +19,7 @@ from collector.previews import coverage
 from project_paths import DATA as ROOT, WEB as ASSETS
 
 FILES = {
+    "/workspace.js": ("workspace.js", "text/javascript"),
     "/insights.js": ("insights.js", "text/javascript"),
     "/": ("index.html", "text/html"),
     "/desk.js": ("desk.js", "text/javascript"),

@@ -43,6 +43,7 @@
   <div class="profile-body">
     <div class="scope" id="replyScope"></div>
     <div class="tools"><select aria-label="回复场景" id="replyScene"></select><select class="modelChoice" aria-label="回复模型"><option value="">本地 MLX</option></select><button id="fromChat">带入所选会话</button></div>
+    <div class="tools learning"><label><input id="learning" type="checkbox">使用会话风格并允许学习</label><button id="forget">清除当前采纳统计</button></div>
     <details id="contextBox" hidden><summary>本次回复上下文</summary><pre id="context"></pre></details>
     <label for="incoming">对方说</label>
     <textarea id="incoming" rows="4" maxlength="3000" placeholder="粘贴对方发来的消息" autofocus></textarea>
@@ -71,7 +72,7 @@
   <div class="profile-head"><h2>工作助手</h2><select class="modelChoice" aria-label="助手模型"><option value="">本地 MLX</option></select><small id="health"></small><button id="exitDesk" aria-label="关闭助手">×</button></div>
   <div class="desk-body">
     <div id="background" role="status">正在检查本机分析进度</div>
-    <nav id="tabs"><button data-view="knowledge">工作知识库</button><button data-view="tasks">待办与承诺</button><button data-view="reports">日报周报</button><button data-view="contacts">联系人记忆</button><button data-view="coverage">采集覆盖</button></nav>
+    <nav id="tabs"><button data-view="knowledge">工作知识库</button><button data-view="projects">项目时间线</button><button data-view="tasks">待办与承诺</button><button data-view="reports">日报周报</button><button data-view="contacts">联系人记忆</button><button data-view="coverage">采集覆盖</button></nav>
     <div class="tools" id="coverage" hidden>
       <select id="coverageFilter" aria-label="预览状态"><option>全部预览</option><option>待补全</option><option>已匹配</option><option>通知来源</option><option>有未读标记</option></select>
       <input type="search" id="coverageQuery" placeholder="搜索会话或预览" aria-label="搜索会话或预览">
@@ -79,6 +80,12 @@
     <div class="tools" id="knowledge">
       <select id="kind" aria-label="知识类别"></select><select id="order" aria-label="知识排序"><option>相关优先</option><option>时间正序</option></select><input type="search" id="question" placeholder="例如，之前支付失败是怎么解决的？" aria-label="搜索或提问" maxlength="300">
       <button id="ask">本地 AI 问答</button>
+    </div>
+    <div class="tools" id="projects" hidden>
+      <select id="projectName" aria-label="选择项目"></select>
+      <select id="projectType" aria-label="时间线类别"><option>全部记录</option><option>决策与背景</option><option>变更记录</option><option>产品需求</option><option>技术方案</option><option>业务规则</option><option>问题与解决</option><option>待跟进</option></select>
+      <input id="projectTerm" maxlength="40" placeholder="输入项目关键词，跨会话追踪" aria-label="项目关键词">
+      <button id="addProject">追踪项目</button><button id="removeProject">取消追踪</button>
     </div>
     <div class="tools" id="tasks" hidden><select id="state" aria-label="任务状态"><option>待跟进</option><option>到期提醒</option><option>已设提醒</option><option>我的承诺</option><option>疑似已解决</option><option>已完成</option><option>已忽略</option></select><button id="notify" aria-pressed="false">开启桌面通知</button><small id="notifyHint" role="status">页面打开时可用，仅显示数量</small></div>
     <div class="tools" id="reports" hidden><select id="period" aria-label="报告类型"><option>日报</option><option>周报</option><option>时间未知</option></select><input id="reportDay" type="date" aria-label="报告日期"><button id="digest">AI 总结</button><button id="copyReport">复制报告</button></div>
@@ -93,7 +100,7 @@
     <pre id="answer" role="status" hidden></pre>
     <div id="records"></div>
     <button id="more" hidden>查看更多</button>
-    <p class="method">只读本地采集片段。规则提取和模型归纳可能有误，请核对原文。任务状态与联系人关联仅保存在当前浏览器。</p>
+    <p class="method">只读本地采集片段。规则提取和模型归纳可能有误，请核对原文。任务详情、项目关键词、采纳统计与联系人关联仅保存在当前浏览器。</p>
   </div>
 </dialog>
 <dialog id="modelConfirm">
@@ -106,6 +113,7 @@
   </form>
 </dialog>
 <script src="/insights.js"></script>
+<script src="/workspace.js"></script>
 <script src="/desk.js"></script>
 <script src="/app.js"></script>
 </html>
