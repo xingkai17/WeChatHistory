@@ -247,3 +247,32 @@
   #libStatus{font-size:12px;padding:9px 14px}
   #library #libNav button,#desk #tabs button{flex-shrink:0}
 }
+
+.vaultOptions {display:flex;flex-wrap:wrap;gap:8px 22px;margin:14px 0}
+#knowledgePreview {background:white;border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:16px 0}
+#knowledgePreview h3 {margin:0 auto 0 0}
+#knowledgePreview p,#graphSummary {font-size:13px;color:#506762;margin:9px 0 0}
+#vaultGraph {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr);align-items:center;gap:44px;margin:18px 0}
+#vaultGraph .branch {display:grid;gap:6px;position:relative;min-width:0}
+#vaultGraph button {background:#f2f7f6;color:#244640;display:flex;align-items:center;justify-content:space-between;text-align:left;position:relative;min-width:0;gap:8px;padding:9px 12px;border-radius:9px;font-size:13px}
+#vaultGraph span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#vaultGraph b {color:var(--green);font-variant-numeric:tabular-nums}
+#vaultGraph .topic {background:#edf4fc;color:#315680}
+#vaultGraph .center {background:var(--green);color:white;justify-content:center;overflow-wrap:anywhere;text-align:center;padding:14px 8px;font-weight:600}
+#vaultGraph [aria-pressed=true] {box-shadow:0 0 0 2px #56b799}
+#graphDetails {border-top:1px solid var(--line);padding-top:12px;font-size:14px;overflow-wrap:anywhere}
+#graphDetails summary {cursor:pointer;color:var(--green);margin-top:10px}
+@media(min-width:761px) {
+  #vaultGraph .branch:before,#vaultGraph .branch:after,#vaultGraph .branch button:after {content:"";position:absolute;background:#accdc5}
+  #vaultGraph .branch:before {top:18px;bottom:18px;width:1px;right:-22px}
+  #vaultGraph .branch:after,#vaultGraph .branch button:after {top:50%;height:1px;width:22px;right:-44px}
+  #vaultGraph .branch button:after {right:-22px}
+  #vaultGraph .branch:last-child:before,#vaultGraph .branch:last-child button:after {left:-22px}
+  #vaultGraph .branch:last-child:after {left:-44px}
+  #vaultGraph .branch:empty:after {display:none}
+}
+@media(max-width:760px) {
+  #vaultGraph {grid-template-columns:minmax(0,1fr);gap:10px}
+  #vaultGraph .center {grid-row:1}
+  #knowledgePreview {padding:12px}
+}

@@ -214,9 +214,19 @@
     </div>
     <div id="vault" hidden>
       <h3>同步到 Obsidian 或本地目录</h3>
-      <p>用 Chrome 或 Edge 选择独立目录。导出明文 Markdown，会话原文可能含敏感信息。请勿选择公共目录或未经批准的同步盘。</p>
+      <p>用 Chrome 或 Edge 选择 Obsidian 库根目录或独立本地目录。明文笔记含聊天原文，请勿选择公共目录或未经批准的同步盘。</p>
       <div class="tools"><select id="noteChat" aria-label="同步范围"></select><button id="pickDir">选择目录</button><button id="syncNotes" class="primary">同步所选记录</button><button id="singleNote">下载 Markdown</button></div>
-      <label><input type="checkbox" id="autoNote">页面打开期间自动更新已确认范围</label>
+      <div class="vaultOptions">
+        <label><input type="checkbox" id="withKnowledge">同步知识库（含双链和专题笔记）</label>
+        <label><input type="checkbox" id="autoNote">自动更新已确认范围</label>
+      </div>
+      <div id="knowledgePreview" aria-label="项目知识图谱">
+        <div class="tools"><h3>项目知识图谱</h3><select id="graphProject" aria-label="预览项目"></select></div>
+        <div id="graphSummary"></div>
+        <div id="vaultGraph"></div>
+        <div id="graphDetails"></div>
+        <p>切换项目只影响预览。知识库包含所选范围的总览和匹配项目。到「工作助手 → 项目时间线」追踪更多关键词。</p>
+      </div>
       <h3>加密备份与恢复</h3>
       <p>备份会话库、导入附件与本浏览器的工作设置，最大 160 MiB。先暂停采集以保持数据一致。请自行保管密码。</p>
       <div class="tools"><input type="password" autocomplete="new-password" id="passphrase" placeholder="备份密码，至少 12 位"><button id="encrypt">下载加密备份</button></div>
