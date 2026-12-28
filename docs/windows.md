@@ -1,6 +1,6 @@
 # Windows 10 / 11 微信 4.x 使用指南
 
-[返回首页](../README.md) · [macOS 安装](install.md) · [Windows 自动化验证](https://github.com/xingkai17/WeChatHistory/actions/workflows/windows.yml)
+[返回首页](../README.md) · [PC 页面指南](viewer.md) · [macOS 安装](install.md) · [Windows 自动化验证](https://github.com/xingkai17/WeChatHistory/actions/workflows/windows.yml)
 
 Windows 版处于试用阶段。使用 Windows Graphics Capture 按窗口句柄读取微信主窗口，通过本地 RapidOCR 识别文本。仅观察当前聊天区和可见侧栏，不截取整个桌面，不点击头像、不滚动、不切换会话、不读剪贴板、不操作鼠标键盘。Windows 可能显示系统截图边框。若系统无法创建图形采集对象，程序只在确认目标窗口未设置显示保护后尝试读取该窗口客户区。不会对全透明或被拒绝的画面重复尝试其他截图接口。
 
@@ -56,7 +56,7 @@ Windows 版处于试用阶段。使用 Windows Graphics Capture 按窗口句柄�
 .\windows.cmd --stop
 ```
 
-档案与项目目录同级，保存在 `..\output\wechat\`。数据库、预览和本人消息导出包含明文。查看页只监听本机回环地址，没有登录验证。切换账号前先停止两项服务，分开保存各账号的数据。不要将数据目录、微信截图或终端中的私人信息提交到公开仓库。
+档案与项目目录同级，保存在 `..\output\wechat\`。数据库、预览和本人消息导出包含明文。查看页只监听本机回环地址，没有登录验证。在「账号管理」中可切换查看档案。更换采集目标前先停止采集，核对微信登录身份，点「设为采集账号」后重新启动采集。不要将数据目录、微信截图或终端中的私人信息提交到公开仓库。
 
 ## 常见问题
 

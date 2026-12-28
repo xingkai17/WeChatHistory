@@ -1,6 +1,6 @@
 # 桌面托盘与多模型
 
-[首页](../README.md) · [macOS 手动安装](install.md) · [Windows 手动安装](windows.md) · [Codex MCP](mcp.md)
+[首页](../README.md) · [PC 页面指南](viewer.md) · [macOS 手动安装](install.md) · [Windows 手动安装](windows.md) · [Codex MCP](mcp.md)
 
 ## 双击安装与启动
 

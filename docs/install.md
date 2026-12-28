@@ -1,6 +1,6 @@
 # macOS 从零安装与首次使用
 
-Windows 10 / 11 用户请转到 [Windows 安装指南](windows.md)。
+已完成安装可直接查看 [PC 页面指南](viewer.md)。Windows 10 / 11 用户请转到 [Windows 安装指南](windows.md)。
 
 [返回首页](../README.md) · [基础安装](#基础安装) · [三路采集环境](#三路采集环境) · [本地模型](#本地模型) · [常见问题](#常见问题)
 
