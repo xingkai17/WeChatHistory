@@ -13,7 +13,7 @@ import numpy as np
 from collector.history import boxes, ocr
 from collector.passive import Observer, prepare_index, read_header
 from collector.previews import Store
-from collector.windows.capture import Stream, normalize, select_window
+from collector.windows.capture import open_stream, normalize, select_window
 from collector.windows.layout import locate, preview_rows
 from project_paths import DATA
 
@@ -85,7 +85,7 @@ def monitor(args, store=None):
             if window:
                 try:
                     if stream is None:
-                        stream = Stream(window)
+                        stream = open_stream(window)
                         time.sleep(.6)
                     frame, layout = stable(stream, args.foreground)
                     reader.sample(frame, layout, store, args.check,

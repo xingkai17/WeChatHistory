@@ -71,6 +71,66 @@ def select_window(foreground_only=False):
     return found[0], "foreground" if active else "background"
 
 
+class ClientStream:
+    """Read only the selected client area when WGC cannot initialize."""
+    def __init__(self, window):
+        self.window = window
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+    def get(self):
+        import win32gui as gui
+        import win32process
+        import win32ui
+        from contextlib import ExitStack
+        from ctypes import wintypes as w
+        hwnd = self.window.hwnd
+        if self.closed or not hwnd or gui.IsIconic(hwnd) or not gui.IsWindowVisible(hwnd):
+            raise ValueError("no visible client")
+        if win32process.GetWindowThreadProcessId(hwnd)[1] != self.window.pid:
+            raise ValueError("changed PID")
+        affinity = w.DWORD()
+        u = ctypes.windll.user32
+        if not u.GetWindowDisplayAffinity(w.HWND(hwnd), ctypes.byref(affinity)) or affinity.value:
+            raise ValueError("protected or unknown window")
+        _, _, width, height = gui.GetClientRect(hwnd)
+        if not 0 < width*height <= 20000000 or u.IsHungAppWindow(w.HWND(hwnd)):
+            raise ValueError("invalid window")
+        with ExitStack() as stack:
+            handle = gui.GetDC(hwnd)
+            stack.callback(gui.ReleaseDC, hwnd, handle)
+            source = win32ui.CreateDCFromHandle(handle)
+            stack.callback(source.Detach)
+            target = source.CreateCompatibleDC()
+            bitmap = win32ui.CreateBitmap()
+            bitmap.CreateCompatibleBitmap(source, width, height)
+            stack.callback(gui.DeleteObject, bitmap.GetHandle())
+            stack.callback(target.DeleteDC)
+            target.SelectObject(bitmap)
+            if not u.PrintWindow(w.HWND(hwnd), w.HDC(target.GetSafeHdc()), 3):
+                raise ValueError("client capture failed")
+            data = bitmap.GetBitmapBits(True)
+        image = np.frombuffer(data, np.uint8).reshape(height, width, 4).copy()
+        image[:, :, 3] = 255  # GDI returns BGRX, no alpha channel.
+        return image
+
+
+def open_stream(window):
+    if not window.hwnd:
+        raise ValueError("missing HWND")
+    try:
+        return Stream(window)
+    except Exception as exc:
+        # The native binding raises a plain Exception when the OS lacks WGC.
+        # Do not retry a denied capture or a blank frame with a different API.
+        if "Failed to convert item to `GraphicsCaptureItem`" not in str(exc):
+            raise RuntimeError("Windows Graphics Capture unavailable") from exc
+        print("Windows Graphics Capture 初始化失败，检查窗口保护状态后尝试客户区截图。")
+        return ClientStream(window)
+
+
 class Stream:
     """Retain only the latest frame. The native buffer expires after the callback."""
     def __init__(self, window):

@@ -112,7 +112,7 @@ class WindowsTests(unittest.TestCase):
         import time
         import tkinter as tk
         import win32gui
-        from collector.windows.capture import Stream, select_window
+        from collector.windows.capture import open_stream, select_window
         # CI owns this test window. No desktop or WeChat session is used.
         select_window()
         root = tk.Tk()
@@ -126,7 +126,7 @@ class WindowsTests(unittest.TestCase):
         root.update()
         hwnd = win32gui.GetAncestor(root.winfo_id(), 2)
         self.assertEqual(win32gui.GetClientRect(hwnd), (0,0,1120,720))
-        stream = Stream(Window(hwnd, os.getpid(), 96))
+        stream = open_stream(Window(hwnd, os.getpid(), 96))
         self.addCleanup(stream.close)
         for _ in range(60):
             root.update()
