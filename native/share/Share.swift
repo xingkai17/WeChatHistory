@@ -20,9 +20,13 @@ final class ArchiveShare: NSViewController {
   @objc func save(_ button: NSButton) {
     button.isEnabled = false
     let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
-    let files = items.flatMap { $0.attachments ?? [] }
+    // Sharing hosts can provide a plain-text caption alongside the archive.
+    let files = items.flatMap { $0.attachments ?? [] }.filter { item in
+      item.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+        || item.hasItemConformingToTypeIdentifier(UTType.zip.identifier)
+    }
     guard files.count == 1, let provider = files.first,
-      let type = [UTType.zip, .plainText, .fileURL].first(where: {
+      let type = [UTType.fileURL, .zip].first(where: {
         provider.hasItemConformingToTypeIdentifier($0.identifier)
       })
     else {
@@ -31,7 +35,7 @@ final class ArchiveShare: NSViewController {
     }
     let receive: (URL?) -> Void = { url in
       do {
-        guard let url = url, ["zip", "txt"].contains(url.pathExtension.lowercased()),
+        guard let url = url, url.isFileURL, ["zip", "txt"].contains(url.pathExtension.lowercased()),
           (try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])).isRegularFile
             == true,
           (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? Int.max <= 67_108_864
@@ -49,7 +53,9 @@ final class ArchiveShare: NSViewController {
     }
     if type == .fileURL {
       provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, _ in
-        receive(item as? URL)
+        // AppKit may serialize public.file-url as NSData rather than NSURL.
+        let decoded = (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
+        receive((item as? URL) ?? decoded)
       }
     } else {
       provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in receive(url) }

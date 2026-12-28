@@ -12,11 +12,11 @@ for i,path in enumerate(sys.argv[1:]):
         CFBundleIdentifier='org.wechathistory.local'+('.receive' if i else ''),
         CFBundleExecutable='Receive' if i else 'Host',
         CFBundleDisplayName='存入微信档案' if i else 'WeChatHistory',
-        CFBundleVersion='2',CFBundleShortVersionString='1.0',
+        CFBundleVersion='4',CFBundleShortVersionString='1.0',
         LSMinimumSystemVersion='13.0',CFBundlePackageType='XPC!' if i else 'APPL')
     if i:
         # A shared ZIP can be advertised only as a file URL by the host.
-        types = ("public.file-url", "public.zip-archive", "public.plain-text")
+        types = ("public.file-url", "public.zip-archive")
         match = " OR ".join(
             f'ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "{uti}"' for uti in types)
         rule = (f"SUBQUERY(extensionItems, $i, SUBQUERY($i.attachments, $a, {match})"
