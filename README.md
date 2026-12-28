@@ -1,8 +1,8 @@
 <div align="center">
   <h1>WeChatHistory · 微信历史采样</h1>
-  <p><strong>把在 Mac 微信上看过的消息，整理成能搜索、能追溯的本地档案。</strong></p>
-  <p>macOS 微信 4.x · 纯被动采集 · 本机 OCR · 可选离线 AI</p>
-  <p><a href="docs/install.md"><strong>首次安装</strong></a> · <a href="#什么时候采集">采集场景</a> · <a href="#采集处理流程">处理流程</a> · <a href="#识别和去重逻辑">识别与去重</a> · <a href="#后台-ai-处理">后台 AI</a> · <a href="#查看运行状态">运行状态</a> · <a href="#三步上手">三步上手</a> · <a href="docs/collection.md">采集说明</a> · <a href="docs/assistant.md">工作助手</a> · <a href="docs/install.md#常见问题">常见问题</a></p>
+  <p><strong>把在电脑微信上看过的消息，整理成能搜索、能追溯的本地档案。</strong></p>
+  <p>macOS / Windows 10、11（试用） · 微信 4.x · 纯被动采集 · 本机 OCR · 可选离线 AI</p>
+  <p><a href="docs/install.md"><strong>macOS 安装</strong></a> · <a href="docs/windows.md"><strong>Windows 安装</strong></a> · <a href="#什么时候采集">采集场景</a> · <a href="#采集处理流程">处理流程</a> · <a href="#识别和去重逻辑">识别与去重</a> · <a href="#后台-ai-处理">后台 AI</a> · <a href="#查看运行状态">运行状态</a> · <a href="#三步上手">三步上手</a> · <a href="docs/collection.md">采集说明</a> · <a href="docs/assistant.md">工作助手</a> · <a href="docs/install.md#常见问题">常见问题</a></p>
 </div>
 
 ![本地历史记录页，左侧搜索会话，右侧按群成员查看消息和时间](docs/images/history.png)
@@ -19,7 +19,21 @@
 | 怎么用自己的语气回复？ | 在「我的语言画像」查看常用表达，在「帮我回复」填写意图，编辑后复制草稿。 |
 | 一周讨论了哪些工作？ | 装好本地模型后，在「日报周报」查看汇总，或在「工作知识库」提问并核对出处。 |
 
+## Windows 10 / 11 快速开始
+
+使用 Python 3.12 x64，在项目目录打开 PowerShell。先安装，再打开浅色微信 4.x 主窗口，运行自检。
+
+```powershell
+.\windows.cmd install
+.\windows.cmd --check
+.\windows.cmd --hours 1
+```
+
+另开终端执行 `.\windows.cmd viewer`，访问[历史记录](http://127.0.0.1:18765/)。Windows 入口仅做被动采集，可读取当前聊天区和可见侧栏，暂不读取系统通知横幅。真实微信版本与布局兼容性仍需实机验证。详见 [Windows 安装、停止和排障](docs/windows.md)。
+
 ## 先选一种使用方式
+
+下方模式表、三路采集、Swift 和 MLX 命令适用于 **macOS**。Windows 用户请使用上方独立入口。
 
 | 模式 | 采集范围 | 准备工作 |
 | --- | --- | --- |
@@ -101,7 +115,7 @@ flowchart TD
 
 ## 三步上手
 
-**首次使用请先完成[安装和授权](docs/install.md)。** 以下命令在项目根目录执行。已有采集进程时直接从第 2 步开始。
+**macOS 首次使用请先完成[安装和授权](docs/install.md)。** 以下命令在项目根目录执行。已有采集进程时直接从第 2 步开始。
 
 ### 1. 启动采集
 
@@ -156,6 +170,7 @@ UV_PYTHON=3.12 ./run.sh --all --stop
 
 | 目录 | 内容 |
 | --- | --- |
+| `collector/windows/`、`windows.cmd` | Windows 窗口采集、布局识别与启动入口 |
 | `collector/`、`native/` | 会话归档、去重、macOS 窗口与通知识别 |
 | `analysis/` | 本地推理、语义索引、报告和 Skill 更新 |
 | `viewer/`、`viewer.py` | PC 页面和本地 HTTP 服务 |
