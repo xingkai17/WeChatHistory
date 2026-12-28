@@ -5,8 +5,9 @@ import unittest
 import zipfile
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
-from archive_tools import backup, imports
+from archive_tools import backup, imports, service
 from viewer import snapshot
 
 ROW = "·小林\n2026年4月17日 11:20\n入口在东门\n请签到\n"
@@ -40,6 +41,39 @@ class Library(unittest.TestCase):
                 "target": target,
             },
         )
+
+    def test_mac_share_queue(self):
+        name = "12345678-1234-1234-1234-123456789abc.zip"
+        folder = self.root / "Inbox"
+        folder.mkdir()
+        with (
+            patch.object(service, "INBOX", folder),
+            patch.object(service.sys, "platform", "darwin"),
+        ):
+            target = ""
+            for idx, data in enumerate([pack(), pack(), pack("文件/图片.png")]):
+                path = folder / name
+                path.write_bytes(data)
+                self.assertEqual(
+                    service.process(self.root, {"op": "inbox"})["pending"], [name]
+                )
+                info = service.process(self.root, {"op": "preview", "pending": name})
+                self.assertTrue(path.exists())
+                result = service.process(
+                    self.root,
+                    {
+                        "op": "save",
+                        "pending": name,
+                        "hash": info["hash"],
+                        "target": target,
+                        "title": "群聊·市集",
+                        "me": "小林",
+                    },
+                )
+                target = result["id"]
+                self.assertEqual(result["added"], 3 if idx == 0 else 0)
+                self.assertFalse(path.exists())
+                self.assertEqual(len(snapshot(self.root)[0]["messages"]), 3)
 
     def test_roundtrip(self):
         data = pack()
