@@ -119,6 +119,20 @@
   </nav>
   <div id="libBody">
     <div id="intake">
+      <fieldset id="identityFields" disabled>
+      <h3>本人标识与自动归档</h3>
+      <div class="tools">
+        <select id="identityScope" aria-label="本人标识适用范围"></select>
+        <input id="identityNames" maxlength="1000" placeholder="我的昵称，多个用逗号分隔">
+        <label id="inheritLabel" hidden><input type="checkbox" id="inheritSelf">沿用全局</label>
+      </div>
+      <div class="tools">
+        <label id="autoShareLabel"><input type="checkbox" id="autoShare">自动归档新收到的 Mac 分享</label>
+        <button id="saveIdentity">保存设置</button>
+      </div>
+      <p>昵称忽略英文大小写。会话设置优先，同名时请核对。只影响后续导入，不修改旧消息。无法唯一识别的分享保留待确认。</p>
+      <small id="autoShareState" role="status"></small>
+      </fieldset>
       <h3>补充聊天记录</h3>
       <p>在微信中多选消息，合并转发到其他应用，保存 ZIP 或 TXT。每批最多 64 MiB，可多选同一会话的文件。先预览，再决定写入。</p>
       <div class="tools"><input id="archives" type="file" multiple accept=".zip,.txt"><button id="previewFiles">预览文件</button><button id="readInbox">查看 Mac 分享</button></div>
@@ -179,7 +193,7 @@
       <button id="settingsRestore" hidden>恢复浏览器设置</button>
     </div>
   </div>
-  <div id="libStatus" role="status">所有导入均需确认，不操作微信。</div>
+  <div id="libStatus" role="status">仅处理主动分享或选择的文件，不操作微信。</div>
 </dialog>
 <dialog id="modelConfirm">
   <form method="dialog">

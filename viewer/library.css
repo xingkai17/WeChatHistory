@@ -152,3 +152,5 @@
   color: var(--green);
   max-width: 34vw;
 }
+
+#identityFields {border:0; padding:0; margin:0; min-width:0}

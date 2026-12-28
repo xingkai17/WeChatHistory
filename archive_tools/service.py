@@ -9,7 +9,7 @@ import threading
 import zipfile
 from pathlib import Path
 
-from archive_tools import backup, imports
+from archive_tools import automatic, backup, imports
 
 INBOX = (
     Path.home()
@@ -33,6 +33,16 @@ def inbox():
 
 def process(root, p):
     op = p["op"]
+    if op in ("autoStatus", "autoConfig"):
+        settings = automatic.config(root, p if op == "autoConfig" else None)
+        if op == "autoConfig":
+            automatic.worker.seen.clear()
+        return {
+            **settings,
+            "last": automatic.worker.last,
+            "notes": automatic.worker.notes,
+            "mac": sys.platform == "darwin",
+        }
     if op == "status":
         return {"jobs": imports.journal(root)}
     if op == "inbox":

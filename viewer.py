@@ -11,7 +11,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from archive_tools import imports, service
+from archive_tools import automatic, imports, service
 from analysis.analyst import Analyst
 from analysis import providers, codex_cli
 from analysis.local_model import infer
@@ -217,4 +217,6 @@ if __name__ == "__main__":
             analysis.info["state"] = "本地规则模式"
         else:
             threading.Thread(target=analysis.run, daemon=True).start()
+        if sys.platform == "darwin":
+            threading.Thread(target=automatic.worker.run, args=(ROOT,), daemon=True).start()
         server.serve_forever()

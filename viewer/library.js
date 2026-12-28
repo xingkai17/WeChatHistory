@@ -92,6 +92,52 @@ function maskPrivate(text) {
     else if (!first && selected) s.value = selected;
   }
   const current = (id) => chats.find((c) => c.id === $(id).value);
+  let identities = { aliases: {}, notes: {} };
+  function paintIdentity() {
+    const scope = $('identityScope').value;
+    const inherit = !!scope && !Object.hasOwn(identities.aliases, scope);
+    $('inheritLabel').hidden = !scope;
+    $('inheritSelf').checked = inherit;
+    $('identityNames').disabled = inherit;
+    $('identityNames').value = (identities.aliases[scope] ?? identities.aliases[''] ?? []).join('，');
+  }
+  function paintAuto(result) {
+    const count = Object.keys(result.notes).length;
+    $('autoShareState').textContent = [
+      result.enabled && result.mac ? '已开启 · 查看服务运行时每 5 秒检查新分享' : '自动归档未开启',
+      result.last,
+      count ? count + ' 批待核对' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  function setIdentity(result) {
+    identities = result;
+    $('autoShareLabel').hidden = !result.mac;
+    $('autoShare').checked = result.enabled;
+    paintIdentity();
+    paintAuto(result);
+  }
+  $('identityScope').onchange = paintIdentity;
+  $('inheritSelf').onchange = () => {
+    $('identityNames').disabled = $('inheritSelf').checked;
+    if ($('inheritSelf').checked) $('identityNames').value = (identities.aliases[''] ?? []).join('，');
+  };
+  tap('saveIdentity', async () => {
+    const names = $('identityNames')
+      .value.split(/[,，、]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setIdentity(
+      await api('autoConfig', {
+        enabled: $('autoShare').checked,
+        scope: $('identityScope').value,
+        names,
+        inherit: $('inheritSelf').checked,
+      }),
+    );
+    status('本人标识和自动归档设置已保存到本机');
+  });
   let batch = [];
   const payload = async (item) =>
     item.file ? { data: await encoded(item.file) } : { pending: item.pending };
@@ -108,11 +154,13 @@ function maskPrivate(text) {
         const info = await api('preview', await payload(item));
         const check = el('input');
         check.type = 'checkbox';
-        check.checked = true;
+        check.checked = !item.pending || items.length === 1;
         const title = el('label');
         title.append(check, item.file?.name || item.pending);
         const infoText = el('small', '', info.count + ' 条消息 · ' + info.files.length + ' 个附件');
         box.append(title, infoText);
+        if (item.pending && identities.notes[item.pending])
+          box.append(el('p', '', identities.notes[item.pending]));
         for (const [person, t, text] of [info.first, info.last])
           box.append(el('p', '', stamp(t, true) + ' · ' + person + ' · ' + text.slice(0, 110)));
         info.people.forEach((n) => names.add(n));
@@ -121,7 +169,11 @@ function maskPrivate(text) {
         box.textContent = (item.file?.name || item.pending) + ' · ' + e.message;
       }
     }
-    $('myAlias').replaceChildren(new Option('不标注本人', ''), ...[...names].map((n) => new Option(n, n)));
+    $('myAlias').replaceChildren(
+      new Option('按本人标识自动匹配', '*auto*'),
+      new Option('不标注本人', ''),
+      ...[...names].map((n) => new Option(n, n)),
+    );
     $('mapping').hidden = !batch.length;
     status('可导入 ' + batch.length + ' / ' + items.length + ' 批，请确认会话归属');
   }
@@ -146,7 +198,7 @@ function maskPrivate(text) {
           ...(await payload(item)),
           title,
           target,
-          me: item.people.includes(me) ? me : '',
+          ...(me === '*auto*' ? {} : { me: item.people.includes(me) ? me : '' }),
           group: $('asGroup').checked,
           hash: item.hash,
         });
@@ -589,6 +641,10 @@ function maskPrivate(text) {
     $('libBody').scrollTop = 0;
     status('操作仅作用于本地档案，模型请求请核对发送范围。');
     if (id === 'intake') {
+      $('identityFields').disabled = true;
+      selectChats('identityScope', '全局本人标识');
+      setIdentity(await api('autoStatus'));
+      $('identityFields').disabled = false;
       selectChats('destinationChat', '新建会话');
       $('destinationChat').onchange();
     }
@@ -626,6 +682,17 @@ function maskPrivate(text) {
     }
     if (active === 'daily') brief();
   });
+  setInterval(async () => {
+    if ($('library').open && active === 'intake' && identities.enabled) {
+      try {
+        const info = await api('autoStatus');
+        identities.notes = info.notes;
+        paintAuto(info);
+      } catch {
+        /* The importer may hold the writer lock. */
+      }
+    }
+  }, 6000);
   let day = today();
   setInterval(() => {
     if ($('library').open && active === 'daily') {

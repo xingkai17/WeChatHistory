@@ -13,6 +13,9 @@ const assert = require('node:assert/strict');
     await p.waitForFunction(() => document.querySelector('#stats').textContent.includes('会话'));
     assert.equal(await p.locator('#list .entry').count(), 0);
     await p.click('#openLibrary');
+    await p.fill('#identityNames', '阿青，另一个昵称');
+    await p.click('#saveIdentity');
+    await p.waitForFunction(() => document.querySelector('#libStatus').textContent.includes('已保存'));
     const tab = (name) => p.click('[data-pane="' + name + '"]');
     const txt = [
       '雨天方案决定改到连廊东门',
@@ -22,17 +25,21 @@ const assert = require('node:assert/strict');
     ]
       .map((s, i) => '·' + (i === 1 ? '阿青' : '小林') + '\n2026年4月17日 12:0' + i + '\n' + s)
       .join('\n');
-    await p.setInputFiles('#archives', [txt, txt+'\n'].map((body,i)=>({
-      name: '聊天记录'+i+'.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(body),
-    })));
+    await p.setInputFiles(
+      '#archives',
+      [txt, txt + '\n'].map((body, i) => ({
+        name: '聊天记录' + i + '.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from(body),
+      })),
+    );
     await p.click('#previewFiles');
     await p.fill('#newTitle', '春日市集');
-    await p.selectOption('#myAlias', '阿青');
+    assert.equal(await p.inputValue('#myAlias'), '*auto*');
     await p.click('#writeFiles');
     await p.waitForFunction(() => document.querySelector('#libStatus').textContent.includes('已处理 2'));
-    assert.equal(await p.evaluate(()=>chats[0].messages.length),4);
+    assert.equal(await p.evaluate(() => chats[0].messages.length), 4);
+    assert.equal(await p.evaluate(() => chats[0].messages.filter((m) => m.sender === 'me').length), 1);
     await tab('jobs');
     await p.waitForSelector('#journal article');
     await tab('scenes');
@@ -58,17 +65,17 @@ const assert = require('node:assert/strict');
     assert.match(await p.innerText('#comparison'), /夏季展览 · 1/);
     await p.getByRole('button', { name: '收藏', exact: true }).click();
     await tab('vault');
-    await p.evaluate(()=>{
-      window.showDirectoryPicker=async()=>navigator.storage.getDirectory();
+    await p.evaluate(() => {
+      window.showDirectoryPicker = async () => navigator.storage.getDirectory();
     });
     await p.click('#pickDir');
     await p.click('#syncNotes');
-    await p.waitForFunction(()=>document.querySelector('#libStatus').textContent.includes('更新 1 份'));
-    const note=await p.evaluate(async()=>{
-      const folder=await (await navigator.storage.getDirectory()).getDirectoryHandle('WeChatHistory');
-      return (await (await folder.getFileHandle(chats[0].id+'.md')).getFile()).text();
+    await p.waitForFunction(() => document.querySelector('#libStatus').textContent.includes('更新 1 份'));
+    const note = await p.evaluate(async () => {
+      const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('WeChatHistory');
+      return (await (await folder.getFileHandle(chats[0].id + '.md')).getFile()).text();
     });
-    assert.match(note,/春日市集/);
+    assert.match(note, /春日市集/);
     await p.fill('#passphrase', 'Local test 12345');
     const download = p.waitForEvent('download');
     await p.click('#encrypt');

@@ -91,6 +91,83 @@ def preview(raw):
     }
 
 
+def normal(text):
+    return re.sub(r"\s+", "", text).casefold()
+
+
+def aligned_ocr(old, rows):
+    """Align complete OCR runs anchored by an exact displayed minute.
+
+    OCR often omits attachment bubbles and reads contact remarks instead of
+    exported nicknames. Never relax sender direction or explicit timestamps.
+    """
+    from itertools import groupby
+    from unicodedata import normalize
+
+    text_indices = [
+        i for i, r in enumerate(rows) if not r[1].startswith(("[图片] ", "[文件] "))
+    ]
+    positions = defaultdict(list)
+    for pos, i in enumerate(text_indices):
+        sender, body, _, at = rows[i]
+        if len(normal(body)) >= 6:
+            positions[sender, normal(body), at // 60].append(pos)
+    for _, items in groupby(range(len(old)), lambda j: old[j][0]):
+        group = list(items)
+        if len(group) < 2 or any(old[j][6] == "import" for j in group):
+            continue
+        shifts = set()
+        for k, j in enumerate(group):
+            _, _, sender, body, _, at, source = old[j]
+            if source != "wechat" or not at:
+                continue
+            hits = positions.get((sender, normal(body), at // 60), [])
+            if len(hits) == 1:
+                shifts.add(hits[0] - k)
+        if len(shifts) != 1:
+            continue
+        shift = shifts.pop()
+        pairs = []
+        exact = set()
+        uncertain = []
+        for k, j in enumerate(group):
+            if not 0 <= shift + k < len(text_indices):
+                continue
+            i = text_indices[shift + k]
+            _, _, sender, body, _, at, source = old[j]
+            if sender != rows[i][0] or (
+                at and source == "wechat" and at // 60 != rows[i][3] // 60
+            ):
+                break
+            a, b = normal(body), normal(rows[i][1])
+            if a == b:
+                exact.add(a)
+            else:
+                # A single missed OCR glyph between otherwise exact neighbors.
+                short = normalize("NFKC", a)
+                long = normalize("NFKC", b)
+                if (
+                    not 4 <= len(short) <= 80
+                    or len(long) != len(short) + 1
+                    or not any(
+                        long[:n] + long[n + 1 :] == short for n in range(len(long))
+                    )
+                ):
+                    break
+                uncertain.append(k)
+            pairs.append((i, j))
+        else:
+            if len(exact) < 2 or sum(map(len, exact)) < 12:
+                continue
+            if uncertain and (
+                len(uncertain) > 1
+                or len(exact) < 4
+                or group[uncertain[0]] in (pairs[0][1], pairs[-1][1])
+            ):
+                continue
+            yield pairs
+
+
 def reconcile(db, rows):
     # Preserve multiplicity within a batch. Ambiguous untimed messages need
     # three adjacent, unique matches before accepting an OCR overlap.
@@ -99,7 +176,7 @@ def reconcile(db, rows):
     ).fetchall()
 
     def key(r):
-        return r[0], re.sub(r"\s+", "", r[1]).casefold()
+        return r[0], normal(r[1])
 
     def compatible(a, b):
         return (not a[2] or not b[2] or a[2].casefold() == b[2].casefold()) and (
@@ -112,7 +189,39 @@ def reconcile(db, rows):
             exact[key(r[2:]), r[5] // 60].append(j)
     matches = {}
     used = set()
+    aligned = {}
+    for pairs in aligned_ocr(old, rows):
+        target = tuple(i for i, _ in pairs)
+        source = tuple(j for _, j in pairs)
+        if target in aligned:
+            prior = aligned[target]
+            # Remove only identical, fully aligned repeated OCR fragments.
+            if (
+                len(source) >= 3
+                and all(
+                    old[a][2:4] == old[b][2:4] and old[a][5:] == old[b][5:]
+                    for a, b in zip(source, prior)
+                )
+                and len(source) == sum(r[0] == old[source[0]][0] for r in old)
+            ):
+                db.execute(
+                    "CREATE TABLE IF NOT EXISTS history.ocr_duplicates AS SELECT * FROM history.messages WHERE 0"
+                )
+                db.execute(
+                    "INSERT INTO history.ocr_duplicates SELECT * FROM history.messages WHERE segment=?",
+                    (old[source[0]][0],),
+                )
+                db.execute(
+                    "DELETE FROM history.messages WHERE segment=?", (old[source[0]][0],)
+                )
+                used.update(source)
+        elif not any(i in matches for i in target):
+            aligned[target] = source
+            matches.update(pairs)
+            used.update(source)
     for i, r in enumerate(rows):
+        if i in matches:
+            continue
         indices = exact[key(r), r[3] // 60]
         if len(indices) > 500:
             continue
@@ -154,9 +263,9 @@ def reconcile(db, rows):
         if i in matches:
             r = old[matches[i]]
             db.execute(
-                """UPDATE history.messages SET nickname=coalesce(nickname,?),
+                """UPDATE history.messages SET body=?,nickname=?,
             message_at=?,time_source='import' WHERE segment=? AND seq=? AND time_source!='import'""",
-                (nick, at, *r[:2]),
+                (body, nick, at, *r[:2]),
             )
             seq = 0
         else:
@@ -191,8 +300,14 @@ def save(root, raw, params):
     target = params.get("target")
     if target and not re.fullmatch("[a-f0-9]{16}(?:[a-f0-9]{16})?", target):
         raise ValueError
-    me = params.get("me", "")
-    if me and me not in {r[0] for r in rows}:
+    from archive_tools.automatic import config
+
+    if "me" in params:
+        mine = {params["me"].casefold()} if params["me"] else set()
+    else:
+        aliases = config(root)["aliases"]
+        mine = {n.casefold() for n in aliases.get(target, aliases.get("", []))}
+    if params.get("me") and not mine.intersection(w.casefold() for w, _, _ in rows):
         raise ValueError
     with closing(sqlite3.connect(root / "conversations.sqlite", timeout=8)) as db, db:
         prepare_index(db)
@@ -227,9 +342,11 @@ def save(root, raw, params):
         )
         values = [
             (
-                "me" if who == me else "other",
+                "me" if who.casefold() in mine else "other",
                 body,
-                who if who != me and title.startswith("群聊·") else None,
+                who
+                if who.casefold() not in mine and title.startswith("群聊·")
+                else None,
                 at,
             )
             for who, at, body in rows
