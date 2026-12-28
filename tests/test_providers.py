@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -64,3 +65,54 @@ class ProviderTest(unittest.TestCase):
             self.path.write_text(json.dumps({"x": {"url": url, "model": "demo"}}))
             with self.assertRaises(ValueError):
                 providers.options(self.root)
+
+    def test_codex_confirmation_and_isolation(self):
+        choice = providers.options(self.root)[-1]
+        self.assertEqual(choice["type"], "codex")
+        request = dict(self.request, provider=choice)
+        with (
+            patch("analysis.codex_cli.shutil.which", return_value="/bin/codex"),
+            patch("analysis.codex_cli.subprocess.run") as run,
+        ):
+            for override in [
+                {"confirmed": False}, {"background": True},
+                {"provider": dict(choice, model="other")},
+                {"provider": dict(choice, args=["--trust"])},
+            ]:
+                with self.assertRaises(ValueError):
+                    providers.generate(self.root, {**request, **override})
+            run.assert_not_called()
+
+            def invoke(args, **kwargs):
+                self.assertEqual(args[-1], "-")
+                self.assertNotIn(request["content"], str(args))
+                self.assertIn(request["content"], kwargs["input"].decode())
+                for flag in ("--ephemeral", "--ignore-user-config", "read-only", "shell_tool"):
+                    self.assertIn(flag, args)
+                self.assertNotIn("shell", kwargs)
+                self.assertNotIn("CODEX_THREAD_ID", kwargs["env"])
+                self.assertNotIn("OPENAI_BASE_URL", kwargs["env"])
+                (Path(kwargs["cwd"]) / "answer.txt").write_text(" 好 ", encoding="utf-8")
+                return subprocess.CompletedProcess(args, 0)
+
+            run.side_effect = invoke
+            for task in ("reply", "report", "ask", "contact"):
+                self.assertEqual(providers.generate(self.root, dict(request, task=task)), "好")
+                self.assertFalse(Path(run.call_args.kwargs["cwd"]).exists())
+
+    def test_codex_missing_and_failed_no_fallback(self):
+        self.path.unlink()
+        request = dict(self.request, provider=providers.options(self.root)[0])
+        with patch("analysis.codex_cli.shutil.which", return_value=None):
+            with self.assertRaises(RuntimeError):
+                providers.generate(self.root, request)
+        with (
+            patch("analysis.codex_cli.shutil.which", return_value="/bin/codex"),
+            patch("analysis.codex_cli.subprocess.run") as run,
+            patch.object(providers, "infer") as infer,
+        ):
+            for status in [1, 0]:
+                run.return_value.returncode = status
+                with self.assertRaises(RuntimeError):
+                    providers.generate(self.root, request)
+            infer.assert_not_called()

@@ -35,6 +35,18 @@
 
 默认使用本地 MLX。没有安装生成模型时，可先在「帮我回复」使用「快捷草稿」。
 
+#### 直接使用 Codex
+
+1. 安装 Codex CLI，运行 `codex login` 登录，再用 `codex login status` 检查。确保启动查看服务的环境能运行 `codex`，无需修改 `models.json`。
+2. 打开「帮我回复」或「工作助手」，选择「Codex CLI · 默认模型」。先用虚构消息试一次，例如对方问「在哪里签到？」，填写意图「连廊东门」，点击「AI 回复」。
+3. 核对弹窗中的材料。**确认后将通过 Codex CLI 发送到 OpenAI 云端**，取消不会发送。返回的草稿可编辑、复制，不会代发微信。
+
+<img src="docs/images/codex-review.png" width="580" alt="Codex CLI 云端请求确认，示例使用虚构消息">
+
+仅需从 Codex 查询归档时，请使用下方的 [MCP 服务](#在-codex-中查询聊天记录)。两项功能可分别使用。[Codex 运行方式与故障排查](docs/desktop.md#codex-cli)
+
+#### 配置 Ollama 或兼容接口
+
 1. 以已启动的本机 Ollama 为例，在项目根目录的上一级找到或创建 `output/wechat/models.json`，将模型名换成本机已安装的名称。已有配置时合并条目。
 
    ```json

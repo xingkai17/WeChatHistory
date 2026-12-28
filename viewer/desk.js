@@ -28,7 +28,7 @@ async function initModels(){
 }
 function confirmRequest(provider,text){
   const dialog=$('modelConfirm');
-  $('destination').textContent=provider.model+' · '+provider.url;
+  $('destination').textContent=(provider.type==='codex'?'Codex CLI · ':'')+provider.model+' · '+provider.url;
   $('outbound').textContent=text;
   dialog.returnValue='cancel';
   return new Promise(resolve=>{
@@ -46,6 +46,13 @@ async function model(task,content) {
   }
   const res=await fetch('/api/model',{method:'POST',headers:{'Content-Type':'application/json','X-Archive-Viewer':'1'},
     body:JSON.stringify(payload)});
+  if(payload.provider?.type==='codex'){
+    if(res.status===504) throw Error('Codex 请求超时，请检查网络后重试');
+    if(res.status===503){
+      if(await res.text()==='Codex CLI missing') throw Error('找不到 Codex CLI，请安装并检查查看服务的 PATH');
+      throw Error('Codex 调用失败，请检查 CLI 版本、登录状态、额度及网络');
+    }
+  }
   if(!res.ok) throw Error(res.status===429?'模型正忙，请稍后重试':'模型暂不可用，请检查配置或使用规则结果');
   return res.json();
 }

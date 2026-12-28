@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from analysis.analyst import Analyst
-from analysis import providers
+from analysis import providers, codex_cli
 from analysis.local_model import infer
 from collector.member_names import resolve_members
 from collector.previews import coverage
@@ -132,6 +132,10 @@ class Viewer(BaseHTTPRequestHandler):
             return self.reply(400, "text/plain", b"Invalid input")
         except BlockingIOError:
             return self.reply(429, "text/plain", b"Busy")
+        except codex_cli.CodexUnavailable:
+            return self.reply(503, "text/plain", b"Codex CLI missing")
+        except subprocess.TimeoutExpired:
+            return self.reply(504, "text/plain", b"Timeout")
         except (OSError, subprocess.SubprocessError, RuntimeError):
             return self.reply(503, "text/plain", b"Model unavailable")
         self.reply(200, "application/json", json.dumps(result).encode())

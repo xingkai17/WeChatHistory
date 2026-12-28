@@ -7,6 +7,7 @@ from contextlib import closing
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from urllib.parse import urlsplit
 
+from analysis import codex_cli
 from analysis.local_model import TASKS, infer
 
 
@@ -51,7 +52,7 @@ def options(root):
     return [
         {"name": label, "url": cfg["url"], "model": cfg["model"]}
         for label, cfg in profiles(root).items()
-    ]
+    ] + [codex_cli.option()]
 
 
 def generate(root, request):
@@ -69,6 +70,8 @@ def generate(root, request):
         or not 1 <= len(request["content"]) <= 6000
     ):
         raise ValueError
+    if choice == codex_cli.option():
+        return codex_cli.generate(request["task"], request["content"])
     name = choice.get("name")
     if not isinstance(name, str):
         raise ValueError

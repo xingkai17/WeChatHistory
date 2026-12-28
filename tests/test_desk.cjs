@@ -40,7 +40,7 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
         constructor(title,options){window.notes.push({title,options});}
       };
     });
-    await p.route('**/api/models',route=>route.fulfill({json:[{name:'示例',model:'demo',url:'https://model.example/v1/chat/completions'}]}));
+    await p.route('**/api/models',route=>route.fulfill({json:[{name:'示例',model:'demo',url:'https://model.example/v1/chat/completions'},{type:'codex',name:'Codex CLI',model:'默认模型',url:'OpenAI 云端'}]}));
     await p.goto((process.env.WX_VIEWER_URL||'http://127.0.0.1:18765')+'/#desk');
     const tab=name=>p.click('[data-view="'+name+'"]');
     await p.waitForSelector('#records article');
@@ -163,6 +163,18 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     await p.waitForSelector('#candidate0');
     assert.equal(last.confirmed,true);
     assert.equal(last.provider.model,'demo');
+    await p.selectOption('#reply .modelChoice',{label:'Codex CLI · 默认模型'});
+    assert.equal(await p.inputValue('#desk .modelChoice'),'1');
+    last=null;
+    await p.click('#aiReply');
+    assert.match(await p.innerText('#destination'),/Codex CLI.*OpenAI 云端/);
+    await p.click('#modelConfirm button[value=cancel]');
+    assert.equal(last,null);
+    await p.click('#aiReply');
+    await p.click('#modelConfirm button[value=yes]');
+    await p.waitForSelector('#candidate0');
+    assert.equal(last.provider.type,'codex');
+    assert.equal(last.confirmed,true);
     await p.check('#learning');
     await p.click('#generate');
     await p.fill('#candidate0','看看明天再确认么');
