@@ -177,6 +177,36 @@ UV_PYTHON=3.12 ./run.sh --all --hours 1 --inbox
 
 将可读的 PNG 放入 `../output/wechat/inbox/`。该命令会同时开启一小时前台被动采集，不会自动恢复之前的三路模式。导入后原图仍留在本机，请妥善保管。详见[截图格式和导入限制](collection.md#微信窗口截图为空时)。
 
+#### 全透明截图的实际恢复经过
+
+有一次，录屏权限检查通过，其他应用和微信设置页都能截图，只有微信聊天主窗口和独立聊天窗口返回全透明图片。重启微信、关闭自动点击头像、换回旧版截图工具都没有立即恢复。
+
+当时先完全停止采集。约 24 小时后复测仍全透明，暂停约 3 天后再次单次截图，成功识别聊天区和 6 个消息气泡。随后恢复纯被动采集，确认有新消息入库。**根因未确认，也没有证据表明必须等待 3 天或暂停本身能修复问题。** 手动导入 PNG 只能临时补充记录。
+
+如果遇到相同现象，可按当时的方式分步验证。以下命令均在项目根目录执行。
+
+1. **停止采集。** 执行 `UV_PYTHON=3.12 ./run.sh --all --stop`，等原采集进程退出，保留已有档案。
+2. **稍后单次复测。** 打开浅色微信主窗口，选一个有文字气泡的聊天，保持画面稳定。运行下面的命令，只输出检测结果，不保存截图、不写入聊天档案，也不启动持续采集。
+
+```sh
+UV_PYTHON=3.12 uv run --with opencv-python-headless --with numpy python - <<'PY'
+from collector.history import BlankFrame, boxes, capture_once
+from collector.passive import title, viewport
+
+try:
+    _, frame = capture_once()
+except BlankFrame as error:
+    raise SystemExit(str(error))
+print("窗口画面可读")
+_, start, _, _ = title(frame)
+chat = viewport(frame, start)
+print("检测到的气泡数", len(list(boxes(chat))))
+PY
+```
+
+3. **区分截图和识别问题。** 仍提示「微信窗口截图全透明」时，可保持暂停，稍后再试。若出现「窗口画面可读」但识别不到气泡，请检查聊天标题、浅色界面和文字气泡是否完整可见。气泡数量取决于当前画面，无需达到 6 个。
+4. **恢复纯被动采集。** 能识别气泡后执行 `UV_PYTHON=3.12 ./run.sh --all --hours 1`，不加空闲补采或头像点击参数。切回微信，让一条未归档的文字消息稳定显示，再到[历史记录](http://127.0.0.1:18765/)核对是否新增。单次截图正常只能说明画面可读。
+
 ## 开发验证
 
 以下操作使用测试数据。先完成三路采集环境配置并编译 Swift 工具。页面测试要求本机查看服务和 Chrome 已就绪。
