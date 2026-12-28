@@ -83,7 +83,7 @@ class ClientStream:
     def get(self):
         import win32gui as gui
         import win32process
-        import win32ui
+        import struct
         from contextlib import ExitStack
         from ctypes import wintypes as w
         hwnd = self.window.hwnd
@@ -101,16 +101,30 @@ class ClientStream:
         with ExitStack() as stack:
             handle = gui.GetDC(hwnd)
             stack.callback(gui.ReleaseDC, hwnd, handle)
-            source = win32ui.CreateDCFromHandle(handle)
-            target = source.CreateCompatibleDC()
-            bitmap = win32ui.CreateBitmap()
-            bitmap.CreateCompatibleBitmap(source, width, height)
-            stack.callback(gui.DeleteObject, bitmap.GetHandle())
-            stack.callback(target.DeleteDC)
-            target.SelectObject(bitmap)
-            if not u.PrintWindow(w.HWND(hwnd), w.HDC(target.GetSafeHdc()), 3):
+            # A top-down 32-bit DIB avoids device-specific bitmap row order,
+            # colour depth and padding on remote or software displays.
+            gdi = ctypes.windll.gdi32
+            gdi.CreateCompatibleDC.restype = w.HDC
+            gdi.CreateDIBSection.restype = w.HANDLE
+            gdi.SelectObject.restype = w.HANDLE
+            header = struct.pack("<IiiHH6I", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
+            pixels = ctypes.c_void_p()
+            bitmap = gdi.CreateDIBSection(w.HDC(handle), header, 0, ctypes.byref(pixels), None, 0)
+            if not bitmap:
+                raise OSError("cannot create client bitmap")
+            stack.callback(gdi.DeleteObject, w.HANDLE(bitmap))
+            target = gdi.CreateCompatibleDC(w.HDC(handle))
+            if not target:
+                raise OSError("cannot create drawing context")
+            stack.callback(gdi.DeleteDC, w.HDC(target))
+            previous = gdi.SelectObject(w.HDC(target), w.HANDLE(bitmap))
+            if not previous:
+                raise OSError("cannot select bitmap")
+            stack.callback(gdi.SelectObject, w.HDC(target), w.HANDLE(previous))
+            if not u.PrintWindow(w.HWND(hwnd), w.HDC(target), 3):
                 raise ValueError("client capture failed")
-            data = bitmap.GetBitmapBits(True)
+            gdi.GdiFlush()
+            data = ctypes.string_at(pixels, width * height * 4)
         image = np.frombuffer(data, np.uint8).reshape(height, width, 4).copy()
         image[:, :, 3] = 255  # GDI returns BGRX, no alpha channel.
         return image

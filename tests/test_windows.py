@@ -118,11 +118,12 @@ class WindowsTests(unittest.TestCase):
         root = tk.Tk()
         self.addCleanup(root.destroy)
         root.overrideredirect(True)
+        root.configure(background="white")
         root.geometry("1120x720")
         ok, data = cv2.imencode(".png", example())
         self.assertTrue(ok)
         picture = tk.PhotoImage(data=data.tobytes())
-        tk.Label(root, image=picture, bd=0, highlightthickness=0).pack()
+        tk.Label(root, image=picture, bd=0, padx=0, pady=0, highlightthickness=0).pack()
         root.update()
         hwnd = win32gui.GetAncestor(root.winfo_id(), 2)
         self.assertEqual(win32gui.GetClientRect(hwnd), (0,0,1120,720))
@@ -133,8 +134,11 @@ class WindowsTests(unittest.TestCase):
             time.sleep(.1)
             try:
                 frame = normalize(stream.get(),96)
+                print("Synthetic frame",frame.shape,"mean difference",cv2.absdiff(example(),frame).mean(),
+                      "header/footer",frame[[60,62,64,530,532,534],830,0].tolist())
+                layout = locate(frame)
             except ValueError:
                 continue
-            self.assertEqual(len(boxes(locate(frame).body(frame))),2)
+            self.assertEqual(len(boxes(layout.body(frame))),2)
             return
         self.fail("No synthetic frame delivered")
