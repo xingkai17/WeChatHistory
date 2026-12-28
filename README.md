@@ -161,5 +161,3 @@ UV_PYTHON=3.12 ./run.sh --all --stop
 | `tests/`、`docs/` | 回归测试和使用说明 |
 
 [开发环境与测试](docs/install.md#开发验证) · [采集模式与限制](docs/collection.md) · [本地 AI 与提醒](docs/assistant.md)
-
-文档组织参考 [WeChatBridge](https://github.com/freestylefly/WeChatBridge) 的三步上手和分场景指南。本项目独立运行，使用 macOS 窗口识别，无需安装 WeChatBridge。
