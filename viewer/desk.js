@@ -518,7 +518,7 @@ function renderCoverage(){
   }
   const {items,state}=coverageData;
   const labels={foreground:'前台',background:'后台',listening:'监听中',locked:'锁屏或休眠',unstable:'等待画面稳定',
-    unavailable:'窗口不可读',denied:'缺少权限',stopped:'已停止'};
+    paused:'等待微信前台',unsupported:'当前系统未支持',unavailable:'窗口不可读',denied:'缺少权限',stopped:'已停止'};
   const status=key=>{
     const row=state[key];
     if(!row) return '等待检测';

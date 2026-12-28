@@ -37,20 +37,23 @@ def badge(side, y):
     return ''
 
 
-def sidebar(side, fields):
+def sidebar(side, fields, *, windows=False):
     height,width=side.shape[:2]
     lines=[(round(y*height),round(x*width),round(h*height),clean(t))
            for t,x,y,w,h,c in fields if c>=.38 and t.strip() and y*height>=55]
     rows=[]
     for top,left,h,name in sorted(lines):
-        if not (111<=left<=127 and 12<=h<=24 and top+34<height): continue
+        if windows:
+            if not (108 <= left <= 155 and 10 <= h <= 25 and top+34 < height): continue
+        elif not (111<=left<=127 and 12<=h<=24 and top+34<height): continue
         if name.startswith(('[草稿]','【草稿】','[Draft]')): continue
         # Require a separate timestamp at the right edge and a visible avatar.
         clocks=[t for y,x,_,t in lines if abs(y-top)<=5 and x>=width-94 and x>left+35
                 and re.search(r'\d|昨天|前天|星期|周[一二三四五六日]',t)]
-        if len(clocks)!=1 or side[top:top+30,73:106].std()<6: continue
+        avatar = side[top:top+30, left-43:left-12] if windows else side[top:top+30,73:106]
+        if len(clocks)!=1 or avatar.std()<6: continue
         parts=sorted((x,t) for y,x,_,t in lines if 13<=y-top<=28 and 109<=x<width-5)
-        if not parts or parts[0][0]>134: continue
+        if not parts or (abs(parts[0][0]-left)>9 if windows else parts[0][0]>134): continue
         body=clean(' '.join(p[1] for p in parts))
         if re.search(r'^[\[【]?(草稿|Draft)',body,re.I): continue
         match=UNREAD.match(body)

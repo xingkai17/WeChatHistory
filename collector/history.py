@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -23,6 +24,9 @@ retry_vision_at = 0.0
 def ocr(im):
     global retry_vision_at
     png = cv2.imencode(".png", im)[1].tobytes()
+    if sys.platform == "win32":
+        from collector.ocr_fallback import read
+        return read(png)
     if not fast_fallback:
         return json.loads(subprocess.check_output([BIN, "ocr"], input=png))
     if time.monotonic() >= retry_vision_at:

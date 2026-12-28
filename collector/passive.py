@@ -1,7 +1,6 @@
 """Observe the foreground conversation without generating input events."""
 
 import argparse
-import fcntl
 import hashlib
 import itertools
 import os
@@ -462,6 +461,8 @@ def import_next(folder, seen):
 
 
 def run(args):
+    import fcntl
+
     if args.names:
         with sqlite3.connect(ROOT / "conversations.sqlite") as db:
             prepare_index(db)

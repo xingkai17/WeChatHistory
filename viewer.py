@@ -164,5 +164,8 @@ if __name__ == "__main__":
         os.execv(str(python), [str(python), "-u", str(Path(__file__).resolve())])
     with ThreadingHTTPServer(("127.0.0.1", 18765), Viewer) as server:
         print("http://127.0.0.1:18765/", flush=True)
-        threading.Thread(target=analysis.run, daemon=True).start()
+        if sys.platform == "win32" and not (ROOT / "ai/encoder/model_quantized.onnx").exists():
+            analysis.info["state"] = "本地规则模式"
+        else:
+            threading.Thread(target=analysis.run, daemon=True).start()
         server.serve_forever()

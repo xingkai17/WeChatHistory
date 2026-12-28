@@ -1,7 +1,6 @@
 """Local, single-conversation history watcher. Never persist screen pixels."""
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -207,7 +206,7 @@ class Archive:
 
     def export(self):
         tmp = self.directory / "mine.tmp"
-        with tmp.open("w") as f:
+        with tmp.open("w", encoding="utf-8") as f:
             for segment, seq, t, c in self.db.execute(
                 "SELECT segment,seq,body,confidence FROM messages WHERE sender='me' ORDER BY segment,seq"
             ):
@@ -307,6 +306,8 @@ def backfill(name, wid, left, image):
 
 
 def run(args):
+    import fcntl
+
     directory = ROOT / ("watch-" + hashlib.sha256(args.name.encode()).hexdigest()[:16])
     stop = directory / "STOP"
     if args.stop:
