@@ -164,7 +164,7 @@ class ProtocolTest(Fixture, unittest.IsolatedAsyncioTestCase):
 
             async def query(name, **args):
                 result = await client.call_tool(name, args)
-                self.assertFalse(result.isError)
+                self.assertFalse(result.isError, str(result.content)[:300])
                 return result.structuredContent
 
             chat = (await query("list_chats", keyword="项目"))["items"][0]

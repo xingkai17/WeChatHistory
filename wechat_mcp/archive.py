@@ -6,7 +6,7 @@ import re
 import sqlite3
 from collections import Counter
 from contextlib import closing, contextmanager
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from collector.member_names import resolve_members
 
@@ -41,7 +41,7 @@ def clean(value, length):
 
 def stamp(value):
     return (
-        datetime.fromtimestamp(value).astimezone().isoformat(timespec="seconds")
+        datetime.fromtimestamp(value, UTC).astimezone().isoformat(timespec="seconds")
         if value
         else None
     )
