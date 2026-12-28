@@ -8,7 +8,7 @@ import zipfile
 import zlib
 from contextlib import closing
 
-from archive_tools import imports
+from archive_tools import imports, profiles, review
 
 
 def config(root, change=None):
@@ -73,13 +73,24 @@ def config(root, change=None):
         }
 
 
-def identify(root, rows, aliases):
+def identify(root, rows, aliases, reasons=None, hint=""):
     """Do not choose a destination on the basis of a title or a single name."""
     with closing(
         sqlite3.connect((root / "conversations.sqlite").as_uri() + "?mode=ro", uri=True)
     ) as db:
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='conversations'"
+        ).fetchone():
+            return None
         chats = db.execute("SELECT id,title FROM conversations").fetchall()
+        learned = {}
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='receipts'").fetchone():
+            for k, people in db.execute(
+                "SELECT chat,people FROM receipts JOIN imports ON batch=hash"
+            ):
+                learned.setdefault(k, []).append(set(json.loads(people)))
     timed = []
+    confirmed = []
     groups = []
     competing = set()
     start = min(t for _, t, _ in rows) // 60 * 60
@@ -103,6 +114,12 @@ def identify(root, rows, aliases):
                 r[1] for r in db.execute("pragma table_info(messages)")
             }:
                 continue
+            if group and len(others) >= 2:
+                tokens = {imports.sha(n.encode()) for n in others}
+                if any(tokens <= people for people in learned.get(key, [])):
+                    competing.add(key)
+                    if title == hint:
+                        confirmed.append((key, title))
             if group and len(others) >= 3:
                 known = {
                     n.casefold()
@@ -141,9 +158,17 @@ def identify(root, rows, aliases):
         if len(hits) >= 2:
             timed.append((key, title))
     if len(timed) == 1 and (not groups or groups == timed):
+        if reasons is not None:
+            reasons.append("时间、方向和多条正文一致")
         return timed[0]
     if not timed and len(groups) == 1 and len(competing) == 1:
+        if reasons is not None:
+            reasons.append("至少三名群成员唯一匹配")
         return groups[0]
+    if not timed and len(confirmed) == 1 and len(competing) == 1:
+        if reasons is not None:
+            reasons.append("近期群标题与已确认成员组合一致")
+        return confirmed[0]
     return None
 
 
@@ -152,14 +177,16 @@ class Worker:
         self.seen = {}
         self.last = ""
         self.notes = {}
+        self.hints = {}
 
     def scan(self, root):
         from archive_tools import service
 
         settings = config(root)
-        if not settings["enabled"]:
+        if not settings["enabled"] or profiles.capture(root) != root:
             return
         pending = service.inbox()
+        self.hints = {k: v for k, v in self.hints.items() if k in pending}
         self.notes = {k: v for k, v in self.notes.items() if k in pending}
         self.seen = {k: v for k, v in self.seen.items() if k in pending}
         for name, path in pending.items():
@@ -170,27 +197,33 @@ class Worker:
                 raw = path.read_bytes()
                 digest = imports.sha(raw)
                 with closing(sqlite3.connect(root / "conversations.sqlite")) as db:
-                    prior = (
-                        db.execute(
-                            "SELECT 1 FROM sqlite_master WHERE name='imports'"
-                        ).fetchone()
-                        and db.execute(
-                            "SELECT 1 FROM imports WHERE hash=?", (digest,)
-                        ).fetchone()
-                    )
+                    rows, files = imports.unpack(raw)
+                    prior = review.previous(db, digest, review.signature(rows, files))
                 if prior:
                     self.last = "已跳过相同文件"
                 else:
-                    rows, files = imports.unpack(raw)
+                    reasons = []
                     del files
-                    target = identify(root, rows, settings["aliases"])
+                    hint = review.hint(root, stamp / 1e9)
+                    if hint:
+                        self.hints[name] = (digest, hint)
+                    target = identify(root, rows, settings["aliases"], reasons, hint)
+                    if hint and target and hint != target[1]:
+                        target = None
                     if not target:
                         self.notes[name] = "未能唯一识别会话，请手动选择"
                         self.seen[name] = stamp
                         continue
                     key, title = target
                     result = imports.save(
-                        root, raw, {"hash": digest, "title": title, "target": key}
+                        root,
+                        raw,
+                        {
+                            "hash": digest,
+                            "title": title,
+                            "target": key,
+                            "_reason": reasons[0],
+                        },
                     )
                     self.last = f"已归入 {title} · 新增 {result['added']} 条 · 匹配 {result.get('matched', 0)} 条"
                 if path.exists() and imports.sha(path.read_bytes()) == digest:

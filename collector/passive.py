@@ -4,6 +4,7 @@ import argparse
 from contextlib import closing
 import hashlib
 import itertools
+import json
 import os
 import re
 import sqlite3
@@ -282,16 +283,29 @@ def extras(image, times=None, *, live=True):
     ]
 
 
+# Bound once by each passive worker, after acquiring its global lock.
+capture_root = ROOT
+
+
+def select_archive():
+    from archive_tools.profiles import capture
+
+    global capture_root
+    capture_root = capture(ROOT)
+    return capture_root
+
+
 def store(
     title_text,
     rows,
     other,
-    root=ROOT,
+    root=None,
     members=None,
     marker=None,
     prints=(),
     contact=None,
 ):
+    root = root or capture_root
     if members is not None or title_text.startswith("群聊·"):
         contact = None
     with closing(sqlite3.connect(root / "conversations.sqlite")) as index, index:
@@ -377,6 +391,13 @@ class Observer:
             or np.mean(cv2.absdiff(image, second_image) > 12) > 0.005
         ):
             raise ValueError("still scrolling")
+        # Short-lived recommendation only. A title alone cannot authorize a merge.
+        try:
+            temp = capture_root / "last-group.tmp"
+            temp.write_text(json.dumps([name if members else "", time.time()]))
+            temp.replace(capture_root / "last-group.json")
+        except OSError:
+            pass
         if self.save_page(name, members, marker, image, contact):
             self.last = image
 
@@ -487,13 +508,14 @@ def run(args):
             prepare_index(db)
             identity.decide(db, ROOT, args.confirm or args.separate, bool(args.confirm))
         return
+    select_archive()
     stop.unlink(missing_ok=True)
     end = time.monotonic() + args.hours * 3600
     observer = Observer()
     fingerprint = None
     next_idle = 0
     blank = False
-    inbox = ROOT / "inbox" if getattr(args, "inbox", False) else None
+    inbox = capture_root / "inbox" if getattr(args, "inbox", False) else None
     seen = set()
     if inbox:
         inbox.mkdir(mode=0o700, exist_ok=True)

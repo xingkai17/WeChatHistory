@@ -116,7 +116,7 @@ const imageObserver=new IntersectionObserver(entries=>{
 });
 async function loadPicture(button) {
   try {
-    const response=await fetch('/api/image/'+button.dataset.image,{headers:{'X-Archive-Viewer':'1'}});
+    const response=await archiveFetch('/api/image/'+button.dataset.image,{headers:{'X-Archive-Viewer':'1'}});
     if(!response.ok) throw Error();
     const data=await response.blob();
     if(!button.isConnected) return;
@@ -216,7 +216,7 @@ async function load(force=false) {
   pending=true;
   $('refresh').disabled=true;
   try {
-    const r=await fetch('/api/history',{headers:{'X-Archive-Viewer':'1'},cache:'no-store'});
+    const r=await archiveFetch('/api/history',{headers:{'X-Archive-Viewer':'1'},cache:'no-store'});
     if(!r.ok) throw Error();
     const raw=await r.text();
     if(view==="coverage" && $("desk").open) readCoverage();
@@ -315,7 +315,7 @@ $('portrait').onclick=showProfile;
 $('closeProfile').onclick=()=>$('profile').close();
 $('profile').onclose=()=>{
   $('samples').open=false;
-  if(location.hash==='#profile') history.replaceState(null,'',location.pathname);
+  if(location.hash==='#profile') history.replaceState(null,'',location.pathname+location.search);
 };
 function syncProfileHash() {
   if(location.hash==='#profile') showProfile();
@@ -445,7 +445,7 @@ $('resetReply').onclick=()=>{
 };
 $('reply').onclose=()=>{
   $('resetReply').click();
-  if(location.hash==='#reply') history.replaceState(null,'',location.pathname);
+  if(location.hash==='#reply') history.replaceState(null,'',location.pathname+location.search);
 };
 function syncReplyHash() {
   if(location.hash==='#reply') openReply();

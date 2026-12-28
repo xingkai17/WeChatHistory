@@ -113,11 +113,29 @@
 <dialog id="library">
   <div class="libHead"><h2>资料中心</h2><small>本机档案</small><select class="modelChoice" aria-label="资料模型"><option value="">本地 MLX</option></select><button id="libClose" aria-label="关闭资料中心">×</button></div>
   <nav id="libNav">
-    <button data-pane="intake">导入记录</button><button data-pane="jobs">批次与附件</button>
+    <button data-pane="home">工作首页</button><button data-pane="intake">导入管理</button><button data-pane="jobs">导入历史</button>
+    <button data-pane="gallery">附件中心</button><button data-pane="quality">数据质量</button><button data-pane="accounts">账号管理</button>
     <button data-pane="scenes">群聊与技能</button><button data-pane="daily">每日简报</button>
     <button data-pane="topics">跨项目分析</button><button data-pane="vault">同步与备份</button>
   </nav>
   <div id="libBody">
+    <div id="home" hidden>
+      <div id="numbers" class="facts"></div>
+      <h3>需要关注</h3>
+      <p>仅根据已采集片段推测，可能遗漏后续回复或线下处理。</p>
+      <div class="tools"><select id="attentionKind"><option>全部提醒</option><option>可能未回复</option><option>延期</option><option>反复修改</option><option>长期未解决</option></select></div>
+      <div id="attention"></div>
+      <h3>跨群关联</h3><div class="tools"><input id="crossTerm" placeholder="项目词或话题，留空自动提取"><button id="crossFind">分析关联</button></div><div id="crossList"></div>
+      <h3>回复效果</h3><p id="outcome"></p>
+    </div>
+    <div id="gallery" hidden>
+      <h3>附件中心</h3><div class="tools"><input type="search" id="assetQuery" placeholder="文件名或会话"><select id="assetKind"><option>全部附件</option><option>图片</option><option>文档</option><option>其他</option></select><button id="buildDocs">索引筛选内文档</button></div>
+      <p>在本机解析 PDF、Word (.docx) 和 Excel (.xlsx)，仅处理可信文件。预览会同步建立正文索引。</p>
+      <div class="tools"><input id="docTerm" placeholder="查找已索引正文"><button id="findDocs">搜索正文</button><input id="docQuestion" placeholder="针对命中片段提问"><button id="askDocs">询问模型</button></div>
+      <pre id="docAnswer"></pre><div id="docHits"></div><div id="assetsGrid"></div>
+    </div>
+    <div id="quality" hidden></div>
+    <div id="accounts" hidden><h3>本机账号</h3><p>切换档案只影响当前页面。聊天记录、知识索引和语言习惯分开保存。停止采集后可指定下次启动的写入账号，请自行核对微信登录身份。非默认账号采集期间暂停 Mac 自动归档，可手动导入文件。</p><div class="tools"><input id="accountName" placeholder="账号备注" maxlength="32"><button id="newAccount">新建账号</button></div><div id="accountList"></div></div>
     <div id="intake">
       <fieldset id="identityFields" disabled>
       <h3>本人标识与自动归档</h3>
@@ -128,9 +146,9 @@
       </div>
       <div class="tools">
         <label id="autoShareLabel"><input type="checkbox" id="autoShare">自动归档新收到的 Mac 分享</label>
-        <button id="saveIdentity">保存设置</button>
+        <button id="saveIdentity">保存设置</button><button id="correctSelf">预览历史纠正</button>
       </div>
-      <p>昵称忽略英文大小写。会话设置优先，同名时请核对。只影响后续导入，不修改旧消息。无法唯一识别的分享保留待确认。</p>
+      <p>昵称忽略英文大小写。会话设置优先，同名时请核对。保存只影响后续导入。选中群聊可单独核对历史昵称和头像指纹。无法唯一识别的分享保留待确认。</p>
       <small id="autoShareState" role="status"></small>
       </fieldset>
       <h3>补充聊天记录</h3>
@@ -204,9 +222,11 @@
     <div class="tools"><button value="cancel" autofocus>取消</button><button value="yes">确认发送本次内容</button></div>
   </form>
 </dialog>
+<script src="/account.js"></script>
 <script src="/insights.js"></script>
 <script src="/workspace.js"></script>
 <script src="/desk.js"></script>
 <script src="/app.js"></script>
+<script src="/hub.js"></script>
 <script src="/library.js"></script>
 </html>

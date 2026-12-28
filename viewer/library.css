@@ -153,4 +153,72 @@
   max-width: 34vw;
 }
 
-#identityFields {border:0; padding:0; margin:0; min-width:0}
+#identityFields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+#libNav {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#libNav button {
+  padding: 6px 9px;
+}
+#assetsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+#assetsGrid article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#assetsGrid img {
+  display: block;
+  width: 100%;
+  height: 130px;
+  object-fit: contain;
+}
+#assetsGrid button:has(img) {
+  width: 100%;
+  padding: 0;
+}
+#library .sheet {
+  max-height: 340px;
+  overflow: auto;
+  white-space: pre;
+  font: 13px/1.7 monospace;
+  tab-size: 16;
+}
+#library .expanded {
+  grid-column: 1/-1;
+}
+#numbers article {
+  border-top: 3px solid var(--green);
+}
+@media (max-width: 670px) {
+  #libNav {
+    flex-wrap: nowrap;
+  }
+}
+
+#library .sheet table {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+#library .sheet td,
+#library .sheet th {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+#library .sheet th {
+  background: var(--wash);
+  color: var(--green);
+}
+#library .sheet h4 {
+  position: sticky;
+  left: 0;
+}

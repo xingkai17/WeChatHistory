@@ -81,7 +81,10 @@ def unpack(raw):
 
 
 def preview(raw):
-    rows, files = unpack(raw)
+    return describe(raw, *unpack(raw))
+
+
+def describe(raw, rows, files):
     return {
         "hash": sha(raw),
         "count": len(rows),
@@ -292,6 +295,9 @@ def save(root, raw, params):
     from collector.watch import Archive
 
     rows, files = unpack(raw)
+    from archive_tools import review
+
+    sig = review.signature(rows, files)
     digest = sha(raw)
     if params["hash"] != digest:
         raise ValueError
@@ -326,9 +332,8 @@ def save(root, raw, params):
         )
         db.commit()
         db.execute("BEGIN IMMEDIATE")
-        prior = db.execute(
-            "SELECT chat FROM imports WHERE hash=?", (digest,)
-        ).fetchone()
+        review.prepare(db)
+        prior = review.previous(db, digest, sig)
         if prior:
             return {"id": prior[0], "duplicate": True, "added": 0}
         if target:
@@ -358,6 +363,7 @@ def save(root, raw, params):
             )
             for who, at, body in rows
         ]
+        before = review.state(db, target)
         matched = reconcile(db, values)
         folder = root / "assets"
         if folder.is_symlink():
@@ -385,6 +391,18 @@ def save(root, raw, params):
             "INSERT INTO imports VALUES(?,?,?,?,?)",
             (digest, target, now, len(rows), matched),
         )
+        reason = params.get("_reason", "手动确认")
+        review.receipt(
+            db,
+            target,
+            digest,
+            sig,
+            before,
+            reason,
+            [w for w, _, _ in rows if w.casefold() not in mine]
+            if "_reason" not in params
+            else [],
+        )
         return {"id": target, "added": len(rows) - matched, "matched": matched}
 
 
@@ -394,8 +412,24 @@ def journal(root):
             "SELECT 1 FROM sqlite_master WHERE name='imports'"
         ).fetchone():
             return []
+        receipts = (
+            dict(db.execute("SELECT batch,reason FROM receipts"))
+            if db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='receipts'"
+            ).fetchone()
+            else {}
+        )
+        latest = {
+            r[0]
+            for r in db.execute(
+                "SELECT hash FROM imports WHERE rowid IN (SELECT max(rowid) FROM imports GROUP BY chat)"
+            )
+        }
         return [
             {
+                "batch": batch,
+                "reason": receipts.get(batch, "历史导入"),
+                "undo": batch in receipts and batch in latest,
                 "title": title,
                 "updated": at,
                 "total": n,
@@ -417,6 +451,11 @@ def journal(root):
 def asset(root, h):
     if not re.fullmatch("[a-f0-9]{64}", h):
         raise ValueError
+    with closing(
+        sqlite3.connect((root / "conversations.sqlite").as_uri() + "?mode=ro", uri=True)
+    ) as db:
+        if not db.execute("SELECT 1 FROM assets WHERE digest=?", (h,)).fetchone():
+            raise ValueError
     path = root / "assets" / h
     if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
         raise ValueError

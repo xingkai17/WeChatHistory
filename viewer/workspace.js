@@ -1,10 +1,10 @@
 'use strict';
 // Local project rules, manual task decisions and aggregate style feedback.
 function saved(key,fallback){
-  try {return JSON.parse(localStorage.getItem(key))??fallback;} catch{return fallback;}
+  try {return JSON.parse(profileStore.getItem(key))??fallback;} catch{return fallback;}
 }
 function persist(key,value){
-  try { localStorage.setItem(key,JSON.stringify(value)); return true; }
+  try { profileStore.setItem(key,JSON.stringify(value)); return true; }
   catch { $('explain').textContent='浏览器存储不可用，修改未保存'; return false; }
 }
 function actionButton(title,fn){
@@ -82,9 +82,9 @@ function addTaskPanel(box,r){
   controls.append(owner,due,actionButton('保存并按截止时间提醒',()=>{
     if(!auditTask(r,'修改负责人和截止时间',{owner:owner.value.trim(),due:due.value}))return;
     const key=taskKey(r);
-    if(due.value&&stateOf(r)==='待跟进') localStorage.setItem(key+'.due',String(new Date(due.value).getTime()));
-    else localStorage.removeItem(key+'.due');
-    localStorage.removeItem(key+'.notified');
+    if(due.value&&stateOf(r)==='待跟进') profileStore.setItem(key+'.due',String(new Date(due.value).getTime()));
+    else profileStore.removeItem(key+'.due');
+    profileStore.removeItem(key+'.notified');
     updateBadge();drawDesk();
   }));
   details.append(controls,el('small','','日期未写时分时建议 18:00。请核对后保存，信息仅保存在此浏览器。'));
@@ -139,8 +139,8 @@ function learnDraft(value,button){
 }
 function initWorkspace(){
   $('learning').checked=saved('wechat.learn',false);
-  $('learning').onchange=()=>{persist('wechat.learn',$('learning').checked);clearDrafts();replyProfile();};
-  $('forget').onclick=()=>{localStorage.removeItem(learningKey());clearDrafts();replyProfile();$('replyStatus').textContent='已清除当前范围的采纳统计';};
+  $('learning').onchange=()=>{if(!$('learning').checked)comparisons.clear();persist('wechat.learn',$('learning').checked);clearDrafts();replyProfile();};
+  $('forget').onclick=()=>{comparisons.clear();profileStore.removeItem('wechat.replyScores');profileStore.removeItem(learningKey());clearDrafts();replyProfile();$('replyStatus').textContent='已清除当前范围的采纳统计';};
   $('addProject').onclick=()=>{
     const term=$('projectTerm').value.trim();
     if(!term)return;

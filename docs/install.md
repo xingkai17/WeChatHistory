@@ -78,7 +78,7 @@ AI=../output/wechat/ai
 mkdir -p "$AI"
 test -x "$AI/env/bin/python" || uv venv --python 3.12 "$AI/env"
 uv pip install --python "$AI/env/bin/python" \
-  'cryptography>=44' 'Pillow>=10' 'numpy<3' opencv-python-headless 'onnxruntime==1.32.0' \
+  'cryptography>=44' 'pypdf>=6' 'openpyxl>=3.1' defusedxml 'Pillow>=10' 'numpy<3' opencv-python-headless 'onnxruntime==1.32.0' \
   Pillow PyYAML Shapely six pyclipper tqdm
 uv pip install --python "$AI/env/bin/python" --no-deps 'rapidocr-onnxruntime==1.4.4'
 "$AI/env/bin/python" -c 'import cv2, numpy, onnxruntime; from collector.ocr_fallback import engine; engine(); print("OCR OK")'

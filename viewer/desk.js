@@ -12,7 +12,7 @@ let providers=[];
 async function initModels(){
   const choices=[...document.querySelectorAll('.modelChoice')];
   try{
-    const res=await fetch('/api/models',{headers:{'X-Archive-Viewer':'1'}});
+    const res=await archiveFetch('/api/models',{headers:{'X-Archive-Viewer':'1'}});
     if(!res.ok) throw Error();
     providers=await res.json();
     for(const select of choices) {
@@ -45,7 +45,7 @@ async function model(task,content) {
     if(!provider || !await confirmRequest(provider,payload.content)) throw Error('已取消发送');
     Object.assign(payload,{provider,confirmed:true});
   }
-  const res=await fetch('/api/model',{method:'POST',headers:{'Content-Type':'application/json','X-Archive-Viewer':'1'},
+  const res=await archiveFetch('/api/model',{method:'POST',headers:{'Content-Type':'application/json','X-Archive-Viewer':'1'},
     body:JSON.stringify(payload)});
   if(payload.provider?.type==='codex'){
     if(res.status===504) throw Error('Codex 请求超时，请检查网络后重试');
@@ -91,6 +91,7 @@ async function aiDraft() {
       '对方：'+$('incoming').value.slice(-3000),'我的意图：'+$('intent').value].join('\n'));
     if(version!==replyVersion) return;
     $('replyStatus').textContent='AI 草稿，请核对后复制';
+    trackReply(contextChat,result);
     showDrafts([{label:'按我的风格',value:result}]);
   } catch(e) { if(version===replyVersion) $('replyStatus').textContent=e.message; }
 }
@@ -113,11 +114,11 @@ function taskKey(r) {
   return 'wechat.task.'+(h>>>0).toString(36)+'-'+(b>>>0).toString(36);
 }
 function stateOf(r) {
-  try {return localStorage.getItem(taskKey(r))||'待跟进';}
+  try {return profileStore.getItem(taskKey(r))||'待跟进';}
   catch {return '待跟进';}
 }
 function reminder(r) {
-  try {return Number(localStorage.getItem(taskKey(r)+'.due'))||0;}
+  try {return Number(profileStore.getItem(taskKey(r)+'.due'))||0;}
   catch {return 0;}
 }
 function overdue(r) {
@@ -127,7 +128,7 @@ function overdue(r) {
 }
 const notifyKey='wechat.desktop.enabled';
 function enabled() {
-  try {return window.Notification?.permission==='granted' && localStorage.getItem(notifyKey)==='1';}
+  try {return window.Notification?.permission==='granted' && profileStore.getItem(notifyKey)==='1';}
   catch {return false;}
 }
 function notificationStatus(message) {
@@ -142,8 +143,8 @@ async function switchNotifications() {
       if(!window.Notification) return notificationStatus('浏览器不支持通知，仍可查看页面提醒');
       if(await Notification.requestPermission()!=='granted')
         return notificationStatus('未获通知权限，仍可查看页面提醒');
-      localStorage.setItem(notifyKey,'1');
-    } else localStorage.removeItem(notifyKey);
+      profileStore.setItem(notifyKey,'1');
+    } else profileStore.removeItem(notifyKey);
     notificationStatus();
     updateBadge();
   } catch {notificationStatus('浏览器不支持通知或本地存储');}
@@ -155,7 +156,7 @@ function updateBadge() {
   try {
     const keys=due.map(r=>taskKey(r)+'.notified');
     const marks=due.map(r=>String(reminder(r)||r.time));
-    if(keys.every((key,i)=>localStorage.getItem(key)===marks[i])) return;
+    if(keys.every((key,i)=>profileStore.getItem(key)===marks[i])) return;
     const note=new Notification('工作助手',{body:due.length+' 项待跟进',tag:'wechat-followup',silent:true});
     note.onerror=()=>notificationStatus('系统未能显示通知，请查看页面提醒');
     note.onclick=()=>{
@@ -165,7 +166,7 @@ function updateBadge() {
       document.querySelector('[data-view="tasks"]').click();
       note.close();
     };
-    keys.forEach((key,i)=>localStorage.setItem(key,marks[i]));
+    keys.forEach((key,i)=>profileStore.setItem(key,marks[i]));
   } catch {notificationStatus('通知不可用，请查看页面提醒');}
 }
 function scheduleControl(r) {
@@ -185,9 +186,9 @@ function scheduleControl(r) {
     }
     try {
       const key=taskKey(r);
-      if(mode==='reset') localStorage.removeItem(key+'.due');
-      else localStorage.setItem(key+'.due',String(at.getTime()));
-      localStorage.removeItem(key+'.notified');
+      if(mode==='reset') profileStore.removeItem(key+'.due');
+      else profileStore.setItem(key+'.due',String(at.getTime()));
+      profileStore.removeItem(key+'.notified');
       updateBadge(); drawDesk();
     } catch {notificationStatus('提醒保存失败，请允许浏览器本地存储');}
   };
@@ -236,14 +237,14 @@ function card(r,i,tag) {
       btn.onclick=()=>{
         try {
           const key=taskKey(r);
-          localStorage.setItem(key,state);
+          profileStore.setItem(key,state);
           auditTask(r,state);
           if(state==='待跟进'){
             const due=taskInfo(r);
-            if(due.confirmed&&due.due)localStorage.setItem(key+'.due',String(new Date(due.due).getTime()));
-            localStorage.removeItem(key+'.notified');
+            if(due.confirmed&&due.due)profileStore.setItem(key+'.due',String(new Date(due.due).getTime()));
+            profileStore.removeItem(key+'.notified');
           }
-          if(state!=='待跟进') localStorage.removeItem(key+'.due');
+          if(state!=='待跟进') profileStore.removeItem(key+'.due');
         }
         catch { $('explain').textContent='无法保存，请允许本机浏览器存储'; return; }
         updateBadge(); drawDesk();
@@ -465,7 +466,7 @@ function initDesk() {
   };
   $('desk').onclose=()=>{
     deskVersion++;
-    if(['#desk','#coverage'].includes(location.hash)) history.replaceState(null,'',location.pathname);
+    if(['#desk','#coverage'].includes(location.hash)) history.replaceState(null,'',location.pathname+location.search);
   };
   window.addEventListener('hashchange',sync);
   sync();
@@ -485,7 +486,7 @@ function initDesk() {
 async function readStatus() {
   const prev=JSON.stringify(background);
   try {
-    const r=await fetch('/api/analysis',{headers:{'X-Archive-Viewer':'1'},cache:'no-store'});
+    const r=await archiveFetch('/api/analysis',{headers:{'X-Archive-Viewer':'1'},cache:'no-store'});
     if(!r.ok) throw Error();
     background=await r.json();
     $('background').textContent=[background.state,background.count+' 个文本向量',
@@ -500,7 +501,7 @@ async function searchAll() {
   if(!q.trim()||!records.some(r=>r.m.key)) return true;
   let result;
   try {
-    const res=await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json','X-Archive-Viewer':'1'},
+    const res=await archiveFetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json','X-Archive-Viewer':'1'},
       body:JSON.stringify(q)});
     if(res.ok) result=await res.json();
   } catch { /* keyword results remain usable */ }
@@ -514,7 +515,7 @@ async function searchAll() {
 // Store only opaque local references. A group nickname alone never merges two people.
 function personKey(id) {return taskKey({uid:id}).replace('wechat.task.','');}
 function associations() {
-  try {return JSON.parse(localStorage.getItem('wechat.links')||'{}');}
+  try {return JSON.parse(profileStore.getItem('wechat.links')||'{}');}
   catch {return {};}
 }
 function linkedIds(id) {
@@ -536,7 +537,7 @@ function changeLink(other,add) {
   if(add) for(const key of [b,...links[b]||[]]) cluster.add(key);
   else {cluster.delete(b);delete links[b];}
   for(const key of cluster) links[key]=[...cluster].filter(k=>k!==key);
-  try {localStorage.setItem('wechat.links',JSON.stringify(links));}
+  try {profileStore.setItem('wechat.links',JSON.stringify(links));}
   catch { $('explain').textContent='关联保存失败，请允许浏览器本地存储';return; }
   renderLinks(); drawDesk();
 }
@@ -561,7 +562,7 @@ async function readCoverage(){
   if(readingCoverage) return;
   readingCoverage=true;
   try {
-    const res=await fetch('/api/coverage',{headers:{'X-Archive-Viewer':'1'},cache:'no-store'});
+    const res=await archiveFetch('/api/coverage',{headers:{'X-Archive-Viewer':'1'},cache:'no-store'});
     if(!res.ok) throw Error();
     coverageData=await res.json();
   } catch {coverageData={error:true};}

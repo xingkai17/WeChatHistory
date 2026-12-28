@@ -11,7 +11,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from archive_tools import automatic, imports, service
+from archive_tools import automatic, imports, service, profiles
 from analysis.analyst import Analyst
 from analysis import providers, codex_cli
 from analysis.local_model import infer
@@ -20,6 +20,8 @@ from collector.previews import coverage
 from project_paths import DATA as ROOT, WEB as ASSETS
 
 FILES = {
+    "/hub.js": ("hub.js", "text/javascript"),
+    "/account.js": ("account.js", "text/javascript"),
     "/library.js": ("library.js", "text/javascript"),
     "/library.css": ("library.css", "text/css"),
     "/workspace.js": ("workspace.js", "text/javascript"),
@@ -129,6 +131,14 @@ class Viewer(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def account(self):
+        folder=profiles.resolve(ROOT,self.headers.get("X-Archive-Profile",""))
+        if folder==ROOT:
+            return ROOT,analysis
+        local=Analyst(folder,snapshot)
+        local.info["state"]="独立账号 · 本地规则模式"
+        return folder,local
+
     def do_POST(self):
         host = "127.0.0.1:" + str(self.server.server_port)
         if (self.path not in ("/api/model","/api/search","/api/library") or self.headers.get("Host") != host
@@ -137,20 +147,21 @@ class Viewer(BaseHTTPRequestHandler):
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, "text/plain", b"Forbidden")
         try:
+            folder,engine=self.account()
             size = int(self.headers.get("Content-Length", "0"))
             if self.path == "/api/library":
                 self.connection.settimeout(60)
-                return service.serve(self, ROOT, size)
+                return service.serve(self, folder, size)
             if not 0 < size <= 40000:
                 raise ValueError
             self.connection.settimeout(10)
             payload = json.loads(self.rfile.read(size))
             if self.path == "/api/search":
-                result = analysis.search(payload)
+                result = engine.search(payload)
             elif isinstance(payload, dict) and "provider" in payload:
-                result = providers.generate(ROOT, payload)
+                result = providers.generate(folder, payload)
             else:
-                result = infer(ROOT / "ai", payload)
+                result = infer(folder / "ai", payload)
         except (ValueError, RecursionError):
             return self.reply(400, "text/plain", b"Invalid input")
         except BlockingIOError:
@@ -170,15 +181,21 @@ class Viewer(BaseHTTPRequestHandler):
             or self.headers.get("Origin", "http://" + host) != "http://" + host
         ):
             return self.reply(403, "text/plain", b"Forbidden")
+        if re.fullmatch(r"/\?account=[a-f0-9]{24}", self.path):
+            self.path = "/"
         if self.path in FILES:
             name, mime = FILES[self.path]
             return self.reply(200, mime, (ASSETS / name).read_bytes())
+        try:
+            folder,engine=self.account()
+        except ValueError:
+            return self.reply(400,"text/plain",b"Invalid account")
         image = re.fullmatch(r"/api/image/([a-f0-9]{64})", self.path)
         if image and self.headers.get("X-Archive-Viewer") == "1":
             # Immutable content-addressed blobs can be read in parallel.
             try:
-                data = imports.asset(ROOT, image[1]).read_bytes()
-            except (OSError, ValueError):
+                data = imports.asset(folder, image[1]).read_bytes()
+            except (OSError, ValueError, sqlite3.Error):
                 return self.reply(404, "text/plain", b"Image unavailable")
             return self.reply(200, "application/octet-stream", data)
         if self.path not in ("/api/history","/api/analysis","/api/coverage","/api/models"):
@@ -188,16 +205,16 @@ class Viewer(BaseHTTPRequestHandler):
         try:
             if self.path == "/api/models":
                 try:
-                    result = providers.options(ROOT)
+                    result = providers.options(folder)
                 except (OSError, ValueError):
                     return self.reply(400, "text/plain", b"Invalid models.json")
             elif self.path == "/api/coverage":
-                result = coverage(ROOT,snapshot(ROOT))
+                result = coverage(folder,snapshot(folder))
             elif self.path == "/api/analysis":
-                result = analysis.info
+                result = engine.info
             else:
-                result = analysis.annotate(snapshot(ROOT))
-                with reader(ROOT / "conversations.sqlite") as db:
+                result = engine.annotate(snapshot(folder))
+                with reader(folder / "conversations.sqlite") as db:
                     link_images(db, result)
             data = json.dumps(result, ensure_ascii=False).encode()
         except sqlite3.Error:

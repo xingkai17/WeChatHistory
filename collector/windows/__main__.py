@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from collector.history import boxes, ocr
-from collector.passive import Observer, prepare_index, read_header
+from collector.passive import Observer, select_archive, prepare_index, read_header
 from collector.previews import Store
 from collector.windows.capture import open_stream, normalize, select_window
 from collector.windows.layout import locate, preview_rows
@@ -141,7 +141,7 @@ def main():
         except OSError:
             raise SystemExit("被动采集已运行") from None
         (DATA / "passive.stop").unlink(missing_ok=True)
-        store = Store(DATA)
+        store = Store(select_archive())
         store.write("notification", [], "unsupported")
         monitor(args, store)
 

@@ -36,10 +36,26 @@ def export(root, password, settings):
     out = io.BytesIO()
     with tempfile.TemporaryDirectory() as d, zipfile.ZipFile(out, "w") as z:
         z.writestr("settings.json", json.dumps(settings, ensure_ascii=False))
+        with closing(
+            sqlite3.connect(
+                (root / "conversations.sqlite").as_uri() + "?mode=ro", uri=True
+            )
+        ) as db:
+            assets = (
+                [
+                    root / "assets" / h
+                    for (h,) in db.execute("SELECT DISTINCT digest FROM assets")
+                    if re.fullmatch("[a-f0-9]{64}", h)
+                ]
+                if db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='assets'"
+                ).fetchone()
+                else []
+            )
         paths = [
             root / "conversations.sqlite",
             *root.glob("watch-*/history.sqlite"),
-            *root.glob("assets/*"),
+            *assets,
         ]
         for path in paths:
             name = path.relative_to(root).as_posix()

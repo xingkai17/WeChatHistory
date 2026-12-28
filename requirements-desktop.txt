@@ -3,3 +3,7 @@ Pillow>=10
 numpy>=1.26,<3; sys_platform == "darwin"
 rapidocr-onnxruntime==1.4.4; sys_platform == "darwin"
 cryptography>=44
+
+pypdf>=6
+openpyxl>=3.1
+defusedxml>=0.7

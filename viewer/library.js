@@ -54,7 +54,7 @@ function maskPrivate(text) {
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
   async function api(op, params = {}, binary = false) {
-    const r = await fetch('/api/library', {
+    const r = await archiveFetch('/api/library', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Archive-Viewer': '1' },
       body: JSON.stringify({ op, ...params }),
@@ -64,6 +64,10 @@ function maskPrivate(text) {
         r.status === 429
           ? '已有本地任务运行中，请稍后重试'
           : {
+              profiles: '请检查账号名称是否重复。更换采集账号前请先停止采集',
+              correct: '请先保存本人昵称、选择群聊并重新预览',
+              undo: '只能撤销该会话最近且未发生后续变动的新批次',
+              document: '无法读取文档，请检查格式、大小、文字层或本机依赖',
               preview: '无法预览，请检查微信聊天文件的格式和大小',
               save: '导入失败，核对会话和昵称后可重试',
               restore: '恢复失败，请核对密码、依赖或备份完整性',
@@ -104,7 +108,11 @@ function maskPrivate(text) {
   function paintAuto(result) {
     const count = Object.keys(result.notes).length;
     $('autoShareState').textContent = [
-      result.enabled && result.mac ? '已开启 · 查看服务运行时每 5 秒检查新分享' : '自动归档未开启',
+      result.paused
+        ? '其他账号采集中或已选定，自动归档暂停'
+        : result.enabled && result.mac
+          ? '已开启 · 查看服务运行时每 5 秒检查新分享'
+          : '自动归档未开启',
       result.last,
       count ? count + ' 批待核对' : '',
     ]
@@ -143,6 +151,9 @@ function maskPrivate(text) {
     item.file ? { data: await encoded(item.file) } : { pending: item.pending };
   async function preview(items) {
     batch = [];
+    $('newTitle').value = '';
+    $('destinationChat').value = '';
+    $('destinationChat').onchange();
     $('batchList').replaceChildren();
     $('mapping').hidden = true;
     const names = new Set();
@@ -159,6 +170,42 @@ function maskPrivate(text) {
         title.append(check, item.file?.name || item.pending);
         const infoText = el('small', '', info.count + ' 条消息 · ' + info.files.length + ' 个附件');
         box.append(title, infoText);
+        const conflict = info.match && info.hint && info.match[1] !== info.hint;
+        box.append(
+          el(
+            'b',
+            '',
+            info.duplicate
+              ? ' · 重复'
+              : info.match
+                ? ' · 待确认 · ' + info.match[1] + ' · ' + info.reason
+                : ' · 待确认',
+          ),
+        );
+        if (info.hint)
+          box.append(el('p', '', (conflict ? '候选冲突，请核对' : '分享前可见群') + ' · ' + info.hint));
+        if (items.length === 1 && !info.duplicate && !conflict) {
+          const same = chats.filter((c) => c.title === info.hint);
+          const hit = info.match?.[0] || (same.length === 1 ? same[0].id : '');
+          $('destinationChat').value = hit;
+          $('destinationChat').onchange();
+          if (!hit && info.hint) {
+            $('newTitle').value = info.hint.replace(/^群聊·/, '');
+            $('asGroup').checked = true;
+          }
+        }
+        if (info.duplicate && item.pending)
+          box.append(
+            actionButton(
+              '清理重复分享',
+              guard(async () => {
+                if (!confirm('仅删除待导入目录中的这一份重复文件？')) return;
+                await api('clean', { pending: item.pending, hash: info.hash });
+                check.disabled = true;
+                box.textContent = '已清理重复分享';
+              }),
+            ),
+          );
         if (item.pending && identities.notes[item.pending])
           box.append(el('p', '', identities.notes[item.pending]));
         for (const [person, t, text] of [info.first, info.last])
@@ -166,7 +213,7 @@ function maskPrivate(text) {
         info.people.forEach((n) => names.add(n));
         batch.push({ ...item, check, infoText, hash: info.hash, people: info.people });
       } catch (e) {
-        box.textContent = (item.file?.name || item.pending) + ' · ' + e.message;
+        box.textContent = '失败 · ' + (item.file?.name || item.pending) + ' · ' + e.message;
       }
     }
     $('myAlias').replaceChildren(
@@ -236,6 +283,22 @@ function maskPrivate(text) {
         el('b', '', (row.title || '原会话已变更') + ' · ' + stamp(row.updated, true)),
         el('p', '', row.total + ' 条 · 匹配 ' + row.matched + ' 条 · ' + row.files.length + ' 个附件'),
       );
+      box.append(el('small', '', row.reason));
+      if (row.undo)
+        line(
+          box,
+          actionButton(
+            '撤销导入',
+            guard(async () => {
+              if (!confirm('恢复该批之前的消息并移除本批附件关联。已清理的分享原件不会恢复，确认撤销？'))
+                return;
+              await api('undo', { batch: row.batch });
+              await load(true);
+              await jobs();
+              status('已撤销导入');
+            }),
+          ),
+        );
       for (const { name, id } of row.files) {
         const actions = line(
           box,
@@ -604,9 +667,9 @@ function maskPrivate(text) {
   }
   tap('encrypt', async () => {
     const settings = Object.fromEntries(
-      Object.keys(localStorage)
+      profileKeys()
         .filter((k) => k.startsWith('wechat.'))
-        .map((k) => [k, localStorage.getItem(k)]),
+        .map((k) => [k, profileStore.getItem(k)]),
     );
     status('正在生成加密备份…');
     download(
@@ -630,10 +693,11 @@ function maskPrivate(text) {
   tap('settingsRestore', () => {
     if (!confirm('确认从自己的可信备份覆盖同名浏览器设置？')) return;
     for (const [k, v] of Object.entries(restored.settings))
-      if (k.startsWith('wechat.') && typeof v === 'string') localStorage.setItem(k, v);
+      if (k.startsWith('wechat.') && typeof v === 'string') profileStore.setItem(k, v);
     status('已恢复设置，请刷新页面');
   });
   let active = '';
+  const hub = initHub({ api, tap, guard, line, status, download });
   async function show(id) {
     active = id;
     for (const button of $('libNav').children) toggle(button, button.dataset.pane === id);
@@ -648,6 +712,7 @@ function maskPrivate(text) {
       selectChats('destinationChat', '新建会话');
       $('destinationChat').onchange();
     }
+    await hub(id);
     if (id === 'jobs') await jobs();
     if (id === 'daily') {
       $('briefDate').value = today();
@@ -667,12 +732,13 @@ function maskPrivate(text) {
   for (const b of $('libNav').children) b.onclick = guard(() => show(b.dataset.pane));
   tap('openLibrary', () => {
     $('library').showModal();
-    return show('intake');
+    return show(location.hash === '#home' ? 'home' : 'intake');
   });
   tap('libClose', () => $('library').close());
   $('library').onclose = () => {
     $('passphrase').value = '';
-    if (location.hash === '#library') history.replaceState(null, '', location.pathname);
+    if (['#home', '#library'].includes(location.hash))
+      history.replaceState(null, '', location.pathname + location.search);
   };
   window.addEventListener('archive-loaded', () => {
     if (!$('library').open) return;
@@ -681,6 +747,7 @@ function maskPrivate(text) {
       $('destinationChat').onchange();
     }
     if (active === 'daily') brief();
+    if (active === 'home') hub(active).catch((e) => status(e.message));
   });
   setInterval(async () => {
     if ($('library').open && active === 'intake' && identities.enabled) {
@@ -706,8 +773,8 @@ function maskPrivate(text) {
         status(e.message);
       });
   }, 30000);
-  if (location.hash === '#library') $('openLibrary').click();
+  if (['#home', '#library'].includes(location.hash)) $('openLibrary').click();
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#library' && !$('library').open) $('openLibrary').click();
+    if (['#home', '#library'].includes(location.hash) && !$('library').open) $('openLibrary').click();
   });
 })();

@@ -12,7 +12,7 @@ import time
 import cv2
 from collector import history
 from collector.history import ROOT, allowed, capture
-from collector.passive import Observer, sidebar_edge
+from collector.passive import Observer, select_archive, sidebar_edge
 from collector.previews import Store, banner, sidebar
 from collector.ocr_fallback import read
 
@@ -60,7 +60,7 @@ def run(until):
     stopfile=ROOT/'passive.stop'
     stopfile.unlink(missing_ok=True)
     history.fast_fallback=True
-    store=Store(ROOT)
+    store=Store(select_archive())
     stop=threading.Event()
     thread=threading.Thread(target=listen,args=(store,stop),daemon=True)
     thread.start()
