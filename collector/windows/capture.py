@@ -102,7 +102,6 @@ class ClientStream:
             handle = gui.GetDC(hwnd)
             stack.callback(gui.ReleaseDC, hwnd, handle)
             source = win32ui.CreateDCFromHandle(handle)
-            stack.callback(source.Detach)
             target = source.CreateCompatibleDC()
             bitmap = win32ui.CreateBitmap()
             bitmap.CreateCompatibleBitmap(source, width, height)
