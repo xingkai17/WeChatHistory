@@ -72,7 +72,11 @@
   <div class="profile-head"><h2>工作助手</h2><select class="modelChoice" aria-label="助手模型"><option value="">本地 MLX</option></select><small id="health"></small><button id="exitDesk" aria-label="关闭助手">×</button></div>
   <div class="desk-body">
     <div id="background" role="status">正在检查本机分析进度</div>
-    <nav id="tabs"><button data-view="knowledge">工作知识库</button><button data-view="projects">项目时间线</button><button data-view="tasks">待办与承诺</button><button data-view="reports">日报周报</button><button data-view="contacts">联系人记忆</button><button data-view="coverage">采集覆盖</button></nav>
+    <nav id="tabs"><button data-view="knowledge">工作知识库</button><button data-view="projects">项目时间线</button><button data-view="tasks">待办与承诺</button><button data-view="reports">日报周报</button><button data-view="contacts">联系人记忆</button><button data-view="network">关系图谱</button><button data-view="coverage">采集覆盖</button></nav>
+    <div class="tools" id="network" hidden>
+      <input type="search" id="graphQuery" placeholder="查找联系人或所在会话" aria-label="关系图搜索">
+      <select id="graphPeriod" aria-label="关系图时间"><option value="0">全部时间</option><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select>
+    </div>
     <div class="tools" id="coverage" hidden>
       <select id="coverageFilter" aria-label="预览状态"><option>全部预览</option><option>待补全</option><option>已匹配</option><option>通知来源</option><option>有未读标记</option></select>
       <input type="search" id="coverageQuery" placeholder="搜索会话或预览" aria-label="搜索会话或预览">

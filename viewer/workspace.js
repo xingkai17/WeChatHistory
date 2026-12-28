@@ -154,3 +154,91 @@ function initWorkspace(){
   };
   for(const id of ['projectName','projectType']) $(id).onchange=()=>{persist('wechat.currentProject',$('projectName').value);limit=30;drawDesk();};
 }
+
+let graphPage=0, graphChat='';
+function drawNetwork(){
+  $('more').hidden=true;
+  selectedRows=[];
+  const query=$('graphQuery').value.trim().toLowerCase();
+  const days=Number($('graphPeriod').value);
+  const cutoff=days?Date.now()/1000-days*86400:0;
+  const groups=new Map(), ids=new Map(), links=associations();
+  for(const id of people.keys())ids.set(personKey(id),id);
+  const seen=new Set();
+  for(const [id,person] of people){
+    if(seen.has(id))continue;
+    const related=[...new Set([id,...(links[personKey(id)]||[]).map(k=>ids.get(k)).filter(Boolean)])];
+    const channels=new Map();
+    const names=[];
+    for(const key of related){
+      seen.add(key);
+      const p=people.get(key);
+      names.push(p.name);
+      for(const r of p.rows){
+        if(days&&(!r.time||r.time<cutoff))continue;
+        const chat=r.chat.id;
+        if(!channels.has(chat))channels.set(chat,{id:chat,name:r.chat.name,count:0,group:!!r.chat.category});
+        channels.get(chat).count++;
+      }
+    }
+    if(!channels.size||!names.join(' ').toLowerCase().includes(query))continue;
+    const count=[...channels.values()].reduce((n,c)=>n+c.count,0);
+    groups.set(id,{id,name:person.name,channels,count,names});
+  }
+
+  const rows=[...groups.values()].filter(p=>!graphChat||p.channels.has(graphChat));
+  if(graphChat)for(const p of rows){
+    const channel=p.channels.get(graphChat);
+    p.channels=new Map([[graphChat,channel]]);p.count=channel.count;
+  }
+  rows.sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'zh'));
+  const total=Math.max(1,Math.ceil(rows.length/8));
+  graphPage=Math.min(total-1,Math.max(0,graphPage));
+  const current=rows.slice(graphPage*8,graphPage*8+8);
+  const chatsHere=[...new Map(current.flatMap(p=>[...p.channels])).values()];
+  const chatIndices=new Map(chatsHere.map((c,i)=>[c.id,i]));
+  $('explain').textContent=rows.length+' 份联系人档案 · 左侧点击查看原文，右侧点击筛选会话。群聊只计识别到的成员发言，单聊计双方消息。连线只表示记录归属。';
+  const host=$('records'), nav=el('div','tools graphBar');
+  if(graphChat) nav.append(actionButton('清除会话筛选',()=>{graphChat='';graphPage=0;drawDesk();}));
+  const prev=actionButton('上一页',()=>{graphPage--;drawDesk();});
+  const next=actionButton('下一页',()=>{graphPage++;drawDesk();});
+  prev.disabled=!graphPage;next.disabled=graphPage>=total-1;
+  nav.append(el('b','','联系人'),el('small','', (graphPage+1)+' / '+total),prev,next,el('b','','会话'));
+  host.append(nav);
+  if(!current.length){host.append(el('p','no-data','暂无匹配的联系人记录'));return;}
+  const stage=el('div','network'),height=Math.max(3,current.length,chatsHere.length)*68;
+  stage.style.height=height+'px';
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 1000 '+height);
+  svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('aria-hidden','true');
+  stage.append(svg);
+  const cy=(i,size)=>(i+.5)*height/size;
+  function node(pos,side,name,detail,click){
+    const button=actionButton('',click);
+    button.className='graphNode '+side;
+    button.style.top=pos+'px';
+    button.title=name+' · '+detail;
+    button.append(el('b','',name),el('small','',detail));
+    stage.append(button);
+    return button;
+  }
+  current.forEach((p,i)=>{
+    const y=cy(i,current.length), paths=[];
+    const b=node(y,'personNode',p.name, p.count+' 条'+(p.names.length>1?' · 已关联 '+p.names.length+' 份档案':''),
+      ()=>{$('contact').value=p.id;chooseView('contacts');});
+    b.title=p.names.join(' / ');
+    for(const c of p.channels.values()){
+      const dest=cy(chatIndices.get(c.id),chatsHere.length);
+      const line=document.createElementNS(svg.namespaceURI,'path');
+      line.setAttribute('d','M 355 '+y+' C 495 '+y+', 505 '+dest+', 645 '+dest);
+      line.setAttribute('stroke-width',Math.min(8,1+Math.log2(c.count)));
+      svg.append(line);paths.push(line);
+    }
+    b.onmouseenter=b.onfocus=()=>paths.forEach(l=>l.classList.add('activeEdge'));
+    b.onmouseleave=b.onblur=()=>paths.forEach(l=>l.classList.remove('activeEdge'));
+  });
+  chatsHere.forEach((c,i)=>node(cy(i,chatsHere.length),'chatNode',c.name,c.group?'群聊':'单聊或公众号',
+    ()=>{graphChat=c.id;graphPage=0;drawDesk();}));
+  host.append(stage);
+}

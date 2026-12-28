@@ -95,7 +95,7 @@ function source(r) {
   return [r.chat.name,r.speaker,stampRow(r)].join(' · ');
 }
 function taskKey(r) {
-  // Local state must not contain message text or names.
+  // Keep message bodies and names out of task keys.
   let h=2166136261, b=5381;
   for(let i=0;i<r.uid.length;i++) {
     const code=r.uid.charCodeAt(i);
@@ -230,6 +230,11 @@ function card(r,i,tag) {
           const key=taskKey(r);
           localStorage.setItem(key,state);
           auditTask(r,state);
+          if(state==='待跟进'){
+            const due=taskInfo(r);
+            if(due.confirmed&&due.due)localStorage.setItem(key+'.due',String(new Date(due.due).getTime()));
+            localStorage.removeItem(key+'.notified');
+          }
           if(state!=='待跟进') localStorage.removeItem(key+'.due');
         }
         catch { $('explain').textContent='无法保存，请允许本机浏览器存储'; return; }
@@ -309,6 +314,7 @@ function drawDesk() {
   }
   if(view!=='contacts') $('links').hidden=true;
   if(view==='coverage') {renderCoverage(); return;}
+  if(view==='network') {drawNetwork();return;}
   let hint;
   if(view==='knowledge') {
     const category=$('kind').value, ask=$('question').value;
@@ -405,6 +411,7 @@ function refreshDesk() {
 }
 function initDesk() {
   initModels(); initWorkspace();
+  $('graphQuery').oninput=$('graphPeriod').onchange=()=>{graphPage=0;graphChat='';drawDesk();};
   for(const id of ['scene','replyScene']) for(const s of scenes) $(id).add(new Option(s,s));
   for(const k of ['全部分类',...Object.keys(kinds)]) $('kind').add(new Option(k,k));
   $('scene').onchange=renderProfile;

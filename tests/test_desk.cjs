@@ -121,6 +121,8 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     await p.selectOption('#peer',{index:1});
     await p.click('#connect');
     assert.equal(await p.locator('#linked button').count(),1);
+    await tab('network');
+    assert.equal(await p.locator('.personNode').count(),2);
     await p.reload();
     await p.waitForSelector('#records article');
     await tab('contacts');
@@ -128,6 +130,15 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     assert.equal(await p.locator('#linked button').count(),1);
     await p.click('#linked button');
     assert.equal(await p.locator('#linked button').count(),0);
+    await tab('network');
+    assert.equal(await p.locator('.personNode').count(),3);
+    assert.equal(await p.locator('.network path').count(),3);
+    await p.fill('#graphQuery','研发组');
+    assert.equal(await p.locator('.personNode').count(),2);
+    await p.locator('.chatNode').first().click();
+    await p.getByText('清除会话筛选').click();
+    await p.locator('.personNode').first().click();
+    assert.equal(await p.getAttribute('[data-view=contacts]','aria-pressed'),'true');
     await p.click('#exitDesk');
     await p.click('#portrait');
     await p.selectOption('#scene',{label:'朋友聊天'});

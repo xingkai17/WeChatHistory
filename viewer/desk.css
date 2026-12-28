@@ -61,3 +61,20 @@
 #records .taskDetails input{min-width:130px}
 #desk .profile-head{flex-wrap:wrap}
 #desk #tabs{z-index:2}
+.graphBar b:first-of-type{margin-right:auto}
+.graphBar b:last-child{margin-left:auto}
+.network{position:relative;border-radius:16px;background:radial-gradient(#e9f1ef 1px,transparent 1px) 0 0/13px 13px,#fff;border:1px solid var(--line)}
+.network svg{position:absolute;inset:0;width:100%;height:100%;stroke:#acd2c7;stroke-linecap:round;stroke-width:1;fill:none}
+.network .activeEdge{stroke:#08795e}
+.graphNode{position:absolute;transform:translateY(-50%);border:1px solid #cfe3de;background:white;flex-direction:column;align-items:flex-start;gap:3px;padding:8px 12px;width:34%;border-radius:10px;text-align:left}
+.graphNode b,.graphNode small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important}
+.graphNode small{color:#54766e;font-size:12px}
+.personNode{left:2%}
+.chatNode{right:2%;background:#edf7f5}
+.graphNode:hover,.graphNode:focus-visible{border-color:var(--green);box-shadow:0 3px 12px #155a4420}
+#desk #tabs{flex-wrap:wrap}
+@media(max-width:600px){.graphNode{padding:7px 5px;font-size:12px}#tabs{position:static}.graphBar b{display:none}}
+#projects:not([hidden])~#records .facts{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#projects:not([hidden])~#records .facts div{display:flex;align-items:center;justify-content:space-between;margin:0}
+#projects:not([hidden])~#records .facts b{font-size:20px}
+@media(max-width:720px){#projects:not([hidden])~#records .facts{grid-template-columns:1fr 1fr}}
