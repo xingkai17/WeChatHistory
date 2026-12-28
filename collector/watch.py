@@ -1,0 +1,393 @@
+"""Local, single-conversation history watcher. Never persist screen pixels."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import sqlite3
+import subprocess
+import time
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+from collector import group_ocr
+
+from collector.history import (
+    BIN,
+    ROOT,
+    allowed,
+    boxes,
+    capture,
+    merge,
+    message_key,
+    offset,
+    panel,
+    recognize,
+)
+from collector.message_time import assign
+from collector.speaker import identify
+
+
+def unique_pairs(groups, fresh):
+    """Find strong two-bubble anchors unique in both the archive and viewport."""
+
+    def index(segments):
+        pairs = {}
+        for key, rows in segments.items():
+            for i in range(len(rows) - 1):
+                pair = (message_key(rows[i]), message_key(rows[i + 1]))
+                if (
+                    pair[0] == pair[1]
+                    or sum(len(text.strip()) for _, text in pair) < 20
+                ):
+                    continue
+                pairs[pair] = None if pair in pairs else (key, i)
+        return pairs
+
+    old = index(groups)
+    anchors = {}
+    for pair, position in index({0: fresh}).items():
+        if position is None or not old.get(pair):
+            continue
+        key, i = old[pair]
+        j = position[1]
+        anchors.setdefault(key, set()).add(i - j)
+    return {k: next(iter(shifts)) for k, shifts in anchors.items() if len(shifts) == 1}
+
+
+class Archive:
+    def __init__(self, directory):
+        self.directory = directory
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.db = sqlite3.connect(directory / "history.sqlite")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS messages (
+          segment INTEGER, seq INTEGER, sender TEXT, body TEXT, confidence REAL,
+          PRIMARY KEY(segment,seq))""")
+
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(messages)")}
+        for field, kind in (
+            ("nickname", "TEXT"),
+            ("avatar_key", "TEXT"),
+            ("message_at", "INTEGER"),
+            ("time_source", "TEXT NOT NULL DEFAULT 'unknown'"),
+            ("captured_at", "INTEGER"),
+        ):
+            if field not in columns:
+                self.db.execute(f"ALTER TABLE messages ADD COLUMN {field} {kind}")
+
+    def _known_prefix(self, groups, rows, anchors):
+        # A missing bubble can split an otherwise matching viewport. Keep the
+        # unaligned tail separate rather than inventing a link across the gap.
+        if len(anchors) != 1:
+            return rows
+        key, start = next(iter(anchors.items()))
+        if start < 0:
+            return rows
+        old = groups[key]
+        size = 0
+        for a, b in zip(old[start:], rows):
+            if message_key(a) != message_key(b):
+                break
+            size += 1
+        if size < 3 or size >= len(rows) or start + size >= len(old):
+            return rows
+        if unique_pairs(groups, rows[:size]) != {key: start}:
+            return rows
+        try:
+            enriched = merge(old[start : start + size], rows[:size], anchor=0)
+        except ValueError:
+            return rows
+        with self.db:
+            for i, (before, after) in enumerate(zip(old[start:], enriched), start + 1):
+                if before != after:
+                    self.db.execute(
+                        """UPDATE messages SET nickname=?,avatar_key=?,message_at=?,time_source=?
+                        WHERE segment=? AND seq=?""",
+                        (*after[3:7], key, i),
+                    )
+        old[start : start + size] = enriched
+        return rows[size:]
+
+    def add(self, rows, *, confirmed=False, group=False):
+        if not rows:
+            return
+        now = int(time.time())
+        defaults = (None, None, None, "unknown", now)
+        rows = [tuple(r) + defaults[len(r) - 3 :] for r in rows]
+        # Join previously disconnected pages when a later view bridges their gap.
+        groups = {}
+        for key, *message in self.db.execute(
+            "SELECT segment,sender,body,confidence,nickname,avatar_key,message_at,time_source,captured_at FROM messages ORDER BY segment,seq"
+        ):
+            groups.setdefault(key, []).append(tuple(message))
+        if group:
+            if len(rows) == 1 and group_ocr.known_single(groups, rows[0]):
+                return
+            anchor = group_ocr.alignment(groups, rows)
+            if anchor:
+                key, shift = anchor
+                old = groups[key]
+                for j, r in enumerate(rows):
+                    if 0 <= j + shift < len(old):
+                        prior = old[j + shift]
+                        rows[j] = (r[0], prior[1], *r[2:])
+        joined = []
+        while True:
+            anchors = (
+                unique_pairs({k: v for k, v in groups.items() if k not in joined}, rows)
+                if group
+                else {}
+            )
+            if not joined and anchors:
+                remaining = self._known_prefix(groups, rows, anchors)
+                if remaining is not rows:
+                    rows = remaining
+                    continue
+            matches = []
+            for key, old in groups.items():
+                if key in joined:
+                    continue
+                if old == rows:
+                    return
+                try:
+                    combined = merge(
+                        old,
+                        rows,
+                        confirmed=confirmed,
+                        anchor=anchors.get(key),
+                    )
+                except ValueError:
+                    # A short screen may be entirely present within a known run.
+                    if any(
+                        [r[:5] for r in old[i : i + len(rows)]] == [r[:5] for r in rows]
+                        and all(
+                            not b[5] or not a[5] or a[5] == b[5]
+                            for a, b in zip(old[i:], rows)
+                        )
+                        for i in range(len(old) - len(rows) + 1)
+                    ):
+                        return
+                    continue
+                if not joined and combined == old:
+                    return
+                matches.append((key, combined))
+            if not matches:
+                break
+            if group and len(matches) > 1:
+                # A bridge may join disjoint spans, but never assign one visible
+                # bubble to two overlapping historical runs.
+                spans = []
+                for candidate, _ in matches:
+                    if candidate not in anchors:
+                        break
+                    start = -anchors[candidate]
+                    spans.append((start, start + len(groups[candidate])))
+                if len(spans) != len(matches) or any(
+                    a < d and c < b
+                    for i, (a, b) in enumerate(spans)
+                    for c, d in spans[i + 1 :]
+                ):
+                    if any(len(combined) == len(groups[k]) for k, combined in matches):
+                        return
+                    break
+            key, rows = matches[0]
+            joined.append(key)
+        key = min(joined) if joined else max(groups, default=0) + 1
+        with self.db:
+            self.db.executemany(
+                "DELETE FROM messages WHERE segment=?", [(k,) for k in joined]
+            )
+            self.db.executemany(
+                "INSERT INTO messages(segment,seq,sender,body,confidence,nickname,avatar_key,message_at,time_source,captured_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                [(key, i, *row) for i, row in enumerate(rows, 1)],
+            )
+        self.export()
+
+    def export(self):
+        tmp = self.directory / "mine.tmp"
+        with tmp.open("w") as f:
+            for segment, seq, t, c in self.db.execute(
+                "SELECT segment,seq,body,confidence FROM messages WHERE sender='me' ORDER BY segment,seq"
+            ):
+                print(
+                    json.dumps(
+                        {"segment": segment, "seq": seq, "text": t, "confidence": c},
+                        ensure_ascii=False,
+                    ),
+                    file=f,
+                )
+        tmp.replace(self.directory / "mine.jsonl")
+
+    def stats(self):
+        return self.db.execute(
+            "SELECT count(distinct segment), count(*), count(case when sender='me' then 1 end) FROM messages"
+        ).fetchone()
+
+
+class Pages:
+    def __init__(self):
+        self.last = None
+        self.cache = {}
+
+    def read(self, image, *, group=False, times=None):
+        # Translate the viewport in either direction, keeping a bounded strip.
+        if self.last is not None and self.last.shape == image.shape:
+            for up in (True, False):
+                try:
+                    d = offset(image, self.last) if up else offset(self.last, image)
+                except ValueError:
+                    continue
+                if d == 0:
+                    return None
+                if up:
+                    self.strip = np.vstack((image[:d], self.strip[self.start :]))[
+                        : len(image) * 5
+                    ]
+                    self.start = 0
+                else:
+                    self.strip = np.vstack(
+                        (self.strip[: self.start + len(image)], image[-d:])
+                    )[-len(image) * 5 :]
+                    self.start = len(self.strip) - len(image)
+                break
+            else:
+                self.strip, self.start = image, 0
+        else:
+            self.strip, self.start = image, 0
+        self.last = image
+        result = []
+        entries = boxes(self.strip)
+        labels = [(self.start + y, val) for y, val in times or []]
+        for box, stamp in zip(entries, assign(entries, labels)):
+            y, x, w, h, sender = box
+            key = (
+                sender,
+                w,
+                h,
+                hashlib.sha256(self.strip[y : y + h, x : x + w].tobytes()).digest(),
+            )
+            if key not in self.cache:
+                if len(self.cache) >= 256:
+                    self.cache.pop(next(iter(self.cache)))
+                self.cache[key] = recognize(self.strip, [box])
+            for row in self.cache[key]:
+                if group and sender == "other":
+                    region = self.strip[max(0, y - 25) : y + 10, x - 40 : x + 290]
+                    person = ("speaker", hashlib.sha256(region.tobytes()).digest())
+                    if person not in self.cache:
+                        if len(self.cache) >= 256:
+                            self.cache.pop(next(iter(self.cache)))
+                        self.cache[person] = identify(self.strip, y, x)
+                    row = (*row, *self.cache[person])
+                if times is not None:
+                    if y < self.start or y >= self.start + len(image):
+                        stamp = (None, "unknown")
+                    row = (*row, *((None, None) if len(row) == 3 else ()), *stamp)
+                result.append(row)
+        return result
+
+
+def backfill(name, wid, left, image):
+    if not allowed("night"):
+        return False
+    current, frame = capture()
+    pos, new = panel(frame, name)
+    if wid != current or left != pos or not np.array_equal(image, new):
+        return False
+    return (
+        subprocess.run(
+            [BIN, "target", wid, str(min(280, len(image) // 2)), "night"],
+            check=False,
+            timeout=8,
+        ).returncode
+        == 0
+    )
+
+
+def run(args):
+    directory = ROOT / ("watch-" + hashlib.sha256(args.name.encode()).hexdigest()[:16])
+    stop = directory / "STOP"
+    if args.stop:
+        if directory.exists():
+            stop.touch()
+        return
+    archive = Archive(directory)
+    lock = (directory / "lock").open("a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit("该单聊已有采集进程") from None
+    stop.unlink(missing_ok=True)
+    if args.seed:
+        with sqlite3.connect(args.seed.resolve().as_uri() + "?mode=ro", uri=True) as db:
+            archive.add(
+                db.execute(
+                    "SELECT sender,body,confidence FROM messages ORDER BY seq"
+                ).fetchall()
+            )
+    archive.export()
+    pages = Pages()
+    previous = None
+    night_steps = 0
+    end = time.monotonic() + args.hours * 3600
+    print(directory, archive.stats(), flush=True)
+    while not stop.exists() and time.monotonic() < end:
+        try:
+            if not args.once and not allowed("visible"):
+                pages = Pages()
+                previous = None
+                time.sleep(3)
+                continue
+            wid, frame = capture()
+            fingerprint = (wid, hashlib.sha256(frame.tobytes()).digest())
+            night = (
+                args.night
+                and not args.once
+                and (datetime.now().hour >= 23 or datetime.now().hour < 6)
+            )
+            if previous != fingerprint:
+                left, image = panel(frame, args.name)
+                if previous and wid != previous[0]:
+                    pages = Pages()
+                rows = pages.read(image)
+                if rows:
+                    archive.add(rows)
+                    print("segments,total,me", archive.stats(), flush=True)
+                previous = fingerprint
+            if (
+                night
+                and night_steps < 60
+                and not stop.exists()
+                and backfill(args.name, wid, left, image)
+            ):
+                night_steps += 1
+                print("idle scroll", night_steps, flush=True)
+                time.sleep(1)
+                if np.array_equal(capture()[1], frame):
+                    night_steps = 60
+        except (SystemExit, subprocess.SubprocessError, ValueError):
+            pages = Pages()
+            previous = None
+            if args.once:
+                raise
+            time.sleep(3)
+        if args.once:
+            break
+        time.sleep(1.5)
+    print("stopped", archive.stats(), flush=True)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("name")
+    parser.add_argument("--seed", type=Path)
+    parser.add_argument("--night", action="store_true")
+    parser.add_argument("--once", action="store_true")
+    parser.add_argument("--stop", action="store_true")
+    parser.add_argument(
+        "--hours", type=int, choices=range(1, 25), default=12, metavar="1..24"
+    )
+    run(parser.parse_args())

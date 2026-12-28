@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WeChatHistory · 微信记录 · 本地档案</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/desk.css">
+<header>
+  <div class="logo"><svg viewBox="0 0 32 32"><path d="M6 6h20v15H15l-6 5v-5H6Z"/><path d="M11 11h10m-10 5h6"/></svg></div>
+  <h1>微信记录</h1><div id="stats"></div>
+  <div class="local"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>本机只读</div>
+  <button id="work" aria-haspopup="dialog">工作助手 <span id="badge"></span></button>
+  <button id="compose" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20H4Zm10-10 4 4"/></svg>帮我回复</button>
+  <button id="portrait" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 10v4m4-9v14m4-16v18m4-14v10m4-7v4"/></svg>我的语言画像</button>
+  <button id="refresh" title="重新读取本地数据库"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8m2-14v6h-6"/></svg>刷新</button>
+</header>
+<main>
+  <aside>
+    <div class="filters">
+      <label><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="search" type="search" autocomplete="off" placeholder="搜索会话或消息" aria-label="搜索会话或消息"></label>
+      <div class="dates">
+        <select id="basis" aria-label="日期类型"><option value="message_at">消息日期</option><option value="captured_at">采集日期</option></select>
+        <input id="day" type="date" aria-label="筛选日期">
+        <button id="clearDay" title="清除日期筛选">清除</button>
+      </div>
+      <nav id="types"><button data-type="all">全部</button><button data-type="chat">非群聊</button><button data-type="group">群聊</button></nav>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <section>
+    <div class="heading">
+      <button id="back" aria-label="返回会话列表">←</button>
+      <div class="identity"><h2 id="name">正在读取记录</h2><div id="details"></div></div>
+      <nav id="modes"><button data-mode="all">全部消息</button><button data-mode="me">只看我</button><button data-mode="extra" title="未能归属到气泡的屏幕文字，可能包含界面标签">其他文字</button></nav>
+    </div>
+    <div id="people" hidden><label for="person">群成员</label><select id="person" aria-label="按群成员筛选"></select><span>按可见群昵称识别</span></div>
+    <div id="thread" tabindex="0" aria-label="聊天记录"></div>
+    <footer><span id="status" role="status"></span><button id="bottom">到底部 ↓</button></footer>
+  </section>
+</main>
+<dialog id="reply" aria-labelledby="replyTitle">
+  <div class="profile-head"><h2 id="replyTitle">按我的风格回复</h2><button id="closeReply" aria-label="关闭回复">×</button></div>
+  <div class="profile-body">
+    <div class="scope" id="replyScope"></div>
+    <div class="tools"><select aria-label="回复场景" id="replyScene"></select><button id="fromChat">带入所选会话</button></div>
+    <details id="contextBox" hidden><summary>本次回复上下文</summary><pre id="context"></pre></details>
+    <label for="incoming">对方说</label>
+    <textarea id="incoming" rows="4" maxlength="3000" placeholder="粘贴对方发来的消息" autofocus></textarea>
+    <label for="intent">我想表达的意思（选填）</label>
+    <textarea id="intent" rows="2" maxlength="1000" placeholder="例如，今天来不及，明早再看"></textarea>
+    <div class="actions"><button id="resetReply">清空</button><button id="generate">快捷草稿</button><button id="aiReply">本地 AI 回复</button></div>
+    <div id="drafts"></div>
+    <div class="scope" id="replyStatus" role="status"></div>
+    <p class="method">快捷草稿使用规则，AI 只读取上方消息、意图和选中的上下文 · 可编辑后复制 · 不保存输入，不自动发送。涉及时间、承诺或实际进展，请核对后再使用。</p>
+  </div>
+</dialog>
+<dialog id="profile" aria-labelledby="profileTitle">
+  <div class="profile-head">
+    <h2 id="profileTitle">我的语言画像</h2>
+    <button id="closeProfile" aria-label="关闭画像" autofocus>×</button>
+  </div>
+  <div class="profile-body">
+    <div id="sync" role="status"></div>
+    <div class="tools"><select id="scene" aria-label="画像场景"></select><button id="skill">下载个人风格 Skill</button></div>
+    <div id="analysis"></div>
+    <details id="samples"><summary>查看匹配原句</summary><div id="quotes"></div></details>
+    <p class="method">按消息及同片段邻近文字推测场景，可能误判。取标记为「我」的消息，同一会话内相同文本只计一次。过滤链接、纯数字、疑似代码和超过 120 字的长文。短句指 10 个字符以内，表达按包含它的消息条数统计。仅反映已采集片段，文字识别可能有误。</p>
+  </div>
+</dialog>
+<dialog id="desk" aria-label="工作助手">
+  <div class="profile-head"><h2>工作助手</h2><small id="health"></small><button id="exitDesk" aria-label="关闭助手">×</button></div>
+  <div class="desk-body">
+    <div id="background" role="status">正在检查本机分析进度</div>
+    <nav id="tabs"><button data-view="knowledge">工作知识库</button><button data-view="tasks">待办与承诺</button><button data-view="reports">日报周报</button><button data-view="contacts">联系人记忆</button><button data-view="coverage">采集覆盖</button></nav>
+    <div class="tools" id="coverage" hidden>
+      <select id="coverageFilter" aria-label="预览状态"><option>全部预览</option><option>待补全</option><option>已匹配</option><option>通知来源</option><option>有未读标记</option></select>
+      <input type="search" id="coverageQuery" placeholder="搜索会话或预览" aria-label="搜索会话或预览">
+    </div>
+    <div class="tools" id="knowledge">
+      <select id="kind" aria-label="知识类别"></select><select id="order" aria-label="知识排序"><option>相关优先</option><option>时间正序</option></select><input type="search" id="question" placeholder="例如，之前支付失败是怎么解决的？" aria-label="搜索或提问" maxlength="300">
+      <button id="ask">本地 AI 问答</button>
+    </div>
+    <div class="tools" id="tasks" hidden><select id="state" aria-label="任务状态"><option>待跟进</option><option>到期提醒</option><option>已设提醒</option><option>我的承诺</option><option>疑似已解决</option><option>已完成</option><option>已忽略</option></select><button id="notify" aria-pressed="false">开启桌面通知</button><small id="notifyHint" role="status">页面打开时可用，仅显示数量</small></div>
+    <div class="tools" id="reports" hidden><select id="period" aria-label="报告类型"><option>日报</option><option>周报</option><option>时间未知</option></select><input id="reportDay" type="date" aria-label="报告日期"><button id="digest">AI 总结</button><button id="copyReport">复制报告</button></div>
+    <div class="tools" id="contacts" hidden><select id="contact" aria-label="联系人"></select><button id="linkPerson">关联档案</button><button id="contactAI">AI 分析</button></div>
+    <div id="links" hidden>
+      <b>确认是同一人后关联</b>
+      <p>仅合并本页的查看范围。可随时解除，原会话保持独立。</p>
+      <div class="tools"><select id="peer" aria-label="选择同一人的另一档案"></select><button id="connect">确认关联</button></div>
+      <div id="linked"></div>
+    </div>
+    <p id="explain"></p>
+    <pre id="answer" role="status" hidden></pre>
+    <div id="records"></div>
+    <button id="more" hidden>查看更多</button>
+    <p class="method">只读本地采集片段。规则提取和模型归纳可能有误，请核对原文。任务状态与联系人关联仅保存在当前浏览器。</p>
+  </div>
+</dialog>
+<script src="/insights.js"></script>
+<script src="/desk.js"></script>
+<script src="/app.js"></script>
+</html>

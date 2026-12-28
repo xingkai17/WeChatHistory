@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+.codegraph/
+.DS_Store
+/output/
+*.sqlite
+*.sqlite-*
+*.safetensors
+*.onnx
