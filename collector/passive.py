@@ -86,28 +86,80 @@ def icon_positions(mask, reference):
             yield x, x + w
 
 
+class HeaderUnavailable(ValueError):
+    status = "uncertain_title"
+
+
+class EmptyHeader(HeaderUnavailable):
+    status = "empty_header"
+
+
+def _title_parts(header, scale):
+    return sorted(
+        (x, t.strip(), c, x + w)
+        for t, x, y, w, h, c in ocr(cv2.resize(header, None, fx=scale, fy=scale))
+        if t.strip() and 0.24 < y + h / 2 < 0.76
+    )
+
+
+def _retry_title(header):
+    # Keep the same geometry for badge/emoji positions. Do not expand into
+    # the conversation list or use any text from a previous frame.
+    gray = cv2.cvtColor(header, cv2.COLOR_BGR2GRAY)
+    if np.ptp(gray) < 24:
+        raise HeaderUnavailable("ambiguous title")
+    enhanced = cv2.normalize(gray, None, 0, 255, cv2.NORM_MINMAX)
+    if np.median(enhanced) < 128:
+        enhanced = 255 - enhanced
+    enhanced = cv2.cvtColor(enhanced, cv2.COLOR_GRAY2BGR)
+    candidates = []
+    for image, scale in ((header, 2), (enhanced, 4)):
+        parts = _title_parts(image, scale)
+        if (
+            not parts
+            or parts[0][0] * header.shape[1] > 40
+            or min(p[2] for p in parts) < 0.60
+        ):
+            raise HeaderUnavailable("ambiguous title")
+        candidates.append(parts)
+    first, second = candidates
+    if [p[1].casefold() for p in first] != [p[1].casefold() for p in second] or any(
+        max(abs(a[0] - b[0]), abs(a[3] - b[3])) * header.shape[1] > 10
+        for a, b in zip(first, second)
+    ):
+        raise HeaderUnavailable("conflicting title")
+    return first
+
+
 def read_header(header):
+    if not header.size or np.ptp(header) < 16:
+        raise EmptyHeader("empty chat header")
     b, g, r = cv2.split(header.astype(np.int16))
     hundreds = sorted(icon_positions(r - g > 50, HUNDRED))
     badges = list(icon_positions(b - r > 50, BADGE))
     header = header.copy()
     for x, end in hundreds + badges:
         header[:, max(0, x - 1) : end + (5 if (x, end) in badges else 1)] = header[0, x]
-    parts = sorted(
-        (x, t.strip(), c, x + w)
-        for t, x, y, w, h, c in ocr(cv2.resize(header, None, fx=3, fy=3))
-        if t.strip() and 0.24 < y + h / 2 < 0.76
-    )
+    parts = _title_parts(header, 3)
+    leading_icon = bool(hundreds and hundreds[0][0] <= 40)
+    if (
+        not parts
+        or parts[0][2] < 0.3
+        or (not leading_icon and parts[0][0] * header.shape[1] > 40)
+    ):
+        if not parts and hundreds:
+            raise HeaderUnavailable("icon without title")
+        parts = _retry_title(header)
     for left, end in hundreds:
         if any(
             x * header.shape[1] < left and right * header.shape[1] > end
             for x, _, _, right in parts
         ):
-            raise ValueError("OCR merged across emoji")
+            raise HeaderUnavailable("OCR merged across emoji")
         parts.append((left / header.shape[1], "💯", 1, end / header.shape[1]))
     parts.sort()
     if not parts or parts[0][0] * header.shape[1] > 40 or parts[0][2] < 0.3:
-        raise ValueError("ambiguous title")
+        raise HeaderUnavailable("ambiguous title")
     text = " ".join(t for _, t, _, _ in parts).replace(" 💯", "💯").replace("💯 ", "💯")
     name, members, marker = parse_title(text)
     if members and marker is None:
@@ -129,7 +181,7 @@ def parse_title(text):
     )
     name = match[1].strip() if match else text
     if not name or name.endswith(("...", "…")):
-        raise ValueError("truncated title")
+        raise HeaderUnavailable("truncated title")
     if not match:
         return name, None, None
     # A badge can be missed by OCR. Keep an earlier positive identification.
@@ -304,6 +356,7 @@ def store(
     marker=None,
     prints=(),
     contact=None,
+    stable_prefix=0,
 ):
     root = root or capture_root
     if members is not None or title_text.startswith("群聊·"):
@@ -326,7 +379,7 @@ def store(
     archive = Archive(root / ("watch-" + digest))
     try:
         if rows:
-            archive.add(rows, group=members is not None)
+            archive.add(rows, group=members is not None, stable_prefix=stable_prefix)
         with archive.db:
             archive.db.execute(
                 "CREATE TABLE IF NOT EXISTS visible_text(body TEXT PRIMARY KEY,confidence REAL)"
@@ -419,6 +472,7 @@ class Observer:
                 members=members,
                 marker=marker,
                 prints=identity.fingerprints(image),
+                stable_prefix=self.pages.stable_prefix,
                 contact=contact,
             )
             print("segments,total,me", stats, "extra", count, flush=True)

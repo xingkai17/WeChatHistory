@@ -109,7 +109,7 @@ class Archive:
         old[start : start + size] = enriched
         return rows[size:]
 
-    def add(self, rows, *, confirmed=False, group=False):
+    def add(self, rows, *, confirmed=False, group=False, stable_prefix=0):
         if not rows:
             return
         now = int(time.time())
@@ -121,6 +121,34 @@ class Archive:
             "SELECT segment,sender,body,confidence,nickname,avatar_key,message_at,time_source,captured_at FROM messages ORDER BY segment,seq"
         ):
             groups.setdefault(key, []).append(tuple(message))
+        # A stationary viewport can grow by a single short bubble. Only
+        # extend a unique, complete segment backed by unchanged pixels.
+        if 0 < stable_prefix < len(rows):
+            prefix = [r[:5] for r in rows[:stable_prefix]]
+            candidates = [
+                key
+                for key, old in groups.items()
+                if [r[:5] for r in old[:stable_prefix]] == prefix
+            ]
+            if len(candidates) == 1 and len(groups[candidates[0]]) == stable_prefix:
+                key = candidates[0]
+                try:
+                    merge(groups[key], rows[:stable_prefix], anchor=0)
+                except ValueError:
+                    pass
+                else:
+                    with self.db:
+                        self.db.executemany(
+                            "INSERT INTO messages(segment,seq,sender,body,confidence,nickname,avatar_key,message_at,time_source,captured_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                            [
+                                (key, i, *row)
+                                for i, row in enumerate(
+                                    rows[stable_prefix:], stable_prefix + 1
+                                )
+                            ],
+                        )
+                    self.export()
+                    return
         if group:
             if len(rows) == 1 and group_ocr.known_single(groups, rows[0]):
                 return
@@ -229,17 +257,36 @@ class Pages:
     def __init__(self):
         self.last = None
         self.cache = {}
+        self.stable_prefix = 0
 
     def read(self, image, *, group=False, times=None):
-        # Translate the viewport in either direction, keeping a bounded strip.
+        self.stable_prefix = 0
+        current = None
         if self.last is not None and self.last.shape == image.shape:
+            if np.array_equal(image, self.last):
+                return None
+            previous = boxes(self.last)
+            current = boxes(image)
+            n = len(previous)
+            if (
+                n
+                and len(current) > n
+                and current[:n] == previous
+                and np.array_equal(self.last[: current[n][0]], image[: current[n][0]])
+            ):
+                self.stable_prefix = n
+        if current is not None and not self.stable_prefix:
+            # Translate the viewport in either direction, keeping a bounded strip.
             for up in (True, False):
                 try:
                     d = offset(image, self.last) if up else offset(self.last, image)
                 except ValueError:
                     continue
                 if d == 0:
-                    return None
+                    # A new short bubble may change less than the scroll
+                    # match tolerance. Re-read using the per-bubble cache.
+                    self.strip, self.start = image, 0
+                    break
                 if up:
                     self.strip = np.vstack((image[:d], self.strip[self.start :]))[
                         : len(image) * 5
@@ -257,7 +304,11 @@ class Pages:
             self.strip, self.start = image, 0
         self.last = image
         result = []
-        entries = boxes(self.strip)
+        entries = (
+            current
+            if self.strip is image and current is not None
+            else boxes(self.strip)
+        )
         labels = [(self.start + y, val) for y, val in times or []]
         for box, stamp in zip(entries, assign(entries, labels)):
             y, x, w, h, sender = box
@@ -285,6 +336,8 @@ class Pages:
                         stamp = (None, "unknown")
                     row = (*row, *((None, None) if len(row) == 3 else ()), *stamp)
                 result.append(row)
+        if len(result) != len(entries) or (self.stable_prefix and entries != current):
+            self.stable_prefix = 0
         return result
 
 

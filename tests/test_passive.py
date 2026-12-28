@@ -9,6 +9,8 @@ import numpy as np
 from collector.passive import (
     BADGE,
     HUNDRED,
+    EmptyHeader,
+    HeaderUnavailable,
     Observer,
     dialog_visible,
     normalize_existing,
@@ -20,6 +22,55 @@ from collector.passive import (
 
 
 class PassiveTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        active = patch("collector.passive.capture_root", Path(tmp.name))
+        active.start()
+        self.addCleanup(active.stop)
+
+    def test_blank_and_recovery(self):
+        frame = np.full((798, 1206, 3), 250, np.uint8)
+        frame[:, :301] = 230
+        frame[4:15, 303:] = 246
+        frame[650, 301:] = 240
+        observer = Observer()
+        with (
+            patch("collector.passive.ocr") as recognize,
+            patch.object(observer, "save_page", return_value=True) as save,
+            patch("collector.passive.capture", return_value=(1, frame)),
+            tempfile.TemporaryDirectory() as tmp,
+            patch("collector.passive.capture_root", Path(tmp)),
+        ):
+            with self.assertRaises(EmptyHeader):
+                observer.sample(1, frame)
+            recognize.assert_not_called()
+            save.assert_not_called()
+            frame[19:34, 320:353] = 34
+            recognize.return_value = [("示例", 0.02, 0.3, 0.05, 0.35, 0.95)]
+            observer.sample(1, frame)
+            self.assertEqual(save.call_args.args[0], "示例")
+
+    def test_header_retry_agreement(self):
+        header = np.full((46, 400, 3), 250, np.uint8)
+        header[15:32, 14:120] = 70
+        good = [("示例群 (12)", 0.03, 0.3, 0.27, 0.35, 0.92)]
+        with patch("collector.passive.ocr", side_effect=[[], good, good]) as read:
+            self.assertEqual(read_header(header), ("群聊·示例群", 12, "plain"))
+            self.assertEqual(
+                [c.args[0].shape[1] for c in read.call_args_list], [1200, 800, 1600]
+            )
+        for result in (
+            [],
+            [("另一群", 0.03, 0.3, 0.27, 0.35, 0.96)],
+            [("示例群 (12)", 0.03, 0.3, 0.27, 0.35, 0.35)],
+        ):
+            with (
+                patch("collector.passive.ocr", side_effect=[[], good, result]),
+                self.assertRaises(HeaderUnavailable),
+            ):
+                read_header(header)
+
     def test_color_icons(self):
         header = np.full((46, 400, 3), 249, np.uint8)
         for x, color, pattern in [
@@ -54,7 +105,9 @@ class PassiveTests(unittest.TestCase):
         image[51, 301:608] = 244
         image[51, 608:1220] = 235
         image[51, 1220:] = 244
-        with patch("collector.passive.read_header", return_value=("群聊·测试", 9, "plain")):
+        with patch(
+            "collector.passive.read_header", return_value=("群聊·测试", 9, "plain")
+        ):
             self.assertEqual(title(image)[1], 300)
             image[52, 320:421] = 100
             with self.assertRaises(ValueError):
@@ -70,7 +123,9 @@ class PassiveTests(unittest.TestCase):
         frame[51, 317:462] = 180
         frame[736, 301:] = 235
         frame[736, 550:980] = 241
-        with patch("collector.passive.read_header", return_value=("群聊·测试", 9, "plain")):
+        with patch(
+            "collector.passive.read_header", return_value=("群聊·测试", 9, "plain")
+        ):
             self.assertEqual(title(frame)[1], 300)
         self.assertEqual(viewport(frame, 300).shape, (681, 954, 3))
         frame[738, 550] = 160
@@ -80,9 +135,11 @@ class PassiveTests(unittest.TestCase):
     def test_group_size(self):
         image = np.full((700, 1000, 3), 249, np.uint8)
         image[51, 301:] = 240
+        image[18:32, 319:334] = 50
         for text in ["工作群 (12)", "工作群（32）"]:
             with patch(
-                "collector.passive.ocr", return_value=[(text, 0.01, 0.34, 0.15, 0.31, 0.5)]
+                "collector.passive.ocr",
+                return_value=[(text, 0.01, 0.34, 0.15, 0.31, 0.5)],
             ):
                 self.assertEqual(
                     title(image),
@@ -94,7 +151,8 @@ class PassiveTests(unittest.TestCase):
         image[51, 301:] = 240
         image[25, 400] = 50
         with patch(
-            "collector.passive.ocr", return_value=[("工作群 (12)", 0.01, 0.34, 0.15, 0.31, 0.5)]
+            "collector.passive.ocr",
+            return_value=[("工作群 (12)", 0.01, 0.34, 0.15, 0.31, 0.5)],
         ):
             self.assertEqual(title(image)[3], None)
 
@@ -190,7 +248,9 @@ class PassiveTests(unittest.TestCase):
                     [],
                 ],
             ),
-            patch("collector.passive.Pages.read", return_value=[("me", "取消", 1.0)]) as read,
+            patch(
+                "collector.passive.Pages.read", return_value=[("me", "取消", 1.0)]
+            ) as read,
             patch("collector.passive.store", return_value=((1, 1, 1), 0)) as save,
         ):
             observer.sample("1", image)

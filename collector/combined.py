@@ -12,7 +12,7 @@ import time
 import cv2
 from collector import history
 from collector.history import ROOT, allowed, capture
-from collector.passive import Observer, select_archive, sidebar_edge
+from collector.passive import HeaderUnavailable, Observer, select_archive, sidebar_edge
 from collector.previews import Store, banner, sidebar
 from collector.ocr_fallback import read
 
@@ -91,6 +91,12 @@ def run(until):
                 if current!=previous and allowed('session'):
                     observer.sample(wid,frame)
                     previous=current
+            except HeaderUnavailable as exc:
+                # Discard page matching state on title loss. Even an identical
+                # frame must be sampled again when a conversation returns.
+                status=exc.status
+                observer=Observer()
+                previous=None
             except (SystemExit,ValueError,subprocess.SubprocessError,cv2.error,sqlite3.Error,OSError,IndexError):
                 if status in ('foreground','background'): status='unstable'
                 observer=Observer()

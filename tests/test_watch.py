@@ -9,6 +9,26 @@ from collector.watch import Archive, Pages, backfill
 
 
 class WatchTests(unittest.TestCase):
+    def test_stationary_short_replies(self):
+        frame = np.full((580, 880, 3), 250, np.uint8)
+        pages = Pages()
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("collector.watch.recognize", return_value=[("other", "OK", 1.0)]),
+        ):
+            archive = Archive(Path(folder))
+            self.addCleanup(archive.db.close)
+            for i in range(4):
+                y = 40 + 70 * i
+                frame[y : y + 36, 60:115] = 235
+                frame[y + 6 : y + 27, 24:44] = 40
+                rows = pages.read(frame.copy())
+                self.assertEqual(pages.stable_prefix, i)
+                archive.add(rows, stable_prefix=pages.stable_prefix)
+                self.assertEqual(archive.stats(), (1, i + 1, 0))
+                self.assertIsNone(pages.read(frame.copy()))
+            archive.db.close()
+
     def test_bridge_restart(self):
         with tempfile.TemporaryDirectory() as folder:
             store = Archive(Path(folder))

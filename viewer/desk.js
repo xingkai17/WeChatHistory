@@ -579,6 +579,7 @@ function renderCoverage(){
   }
   const {items,state}=coverageData;
   const labels={foreground:'前台',background:'后台',listening:'监听中',locked:'锁屏或休眠',unstable:'等待画面稳定',
+    empty_header:'标题区空白，等待打开会话',uncertain_title:'标题未确认，正在重试',
     paused:'等待微信前台',unsupported:'当前系统未支持',unavailable:'窗口不可读',denied:'缺少权限',stopped:'已停止'};
   const status=key=>{
     const row=state[key];

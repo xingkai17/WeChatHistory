@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from collector.history import boxes, ocr
-from collector.passive import Observer, select_archive, prepare_index, read_header
+from collector.passive import HeaderUnavailable, Observer, select_archive, prepare_index, read_header
 from collector.previews import Store
 from collector.windows.capture import open_stream, normalize, select_window
 from collector.windows.layout import locate, preview_rows
@@ -92,6 +92,9 @@ def monitor(args, store=None):
                                   lambda: select_window(args.foreground)[0] == window)
                     if args.check:
                         return
+                except HeaderUnavailable as exc:
+                    reader=Reader()
+                    state=exc.status
                 except (ValueError, cv2.error, RuntimeError, OSError, sqlite3.Error) as exc:
                     state = "unstable"
                     if state != last:
