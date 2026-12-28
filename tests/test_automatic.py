@@ -58,6 +58,15 @@ class AutoTest(unittest.TestCase):
         self.worker.scan(self.root)
         return p
 
+    def test_blank_messages_are_not_routing_evidence(self):
+        data = transcript([("乙", 10, ""), ("丙", 11, "中间一条"), ("丁", 12, "")])
+        rows = imports.parse(data)
+        self.assertEqual(
+            [b for _, _, b in rows],
+            [imports.EMPTY_BODY, "中间一条", imports.EMPTY_BODY],
+        )
+        self.assertIsNone(automatic.identify(self.root, rows, {}))
+
     def test_overlap_and_duplicate(self):
         lines = BASE[:2] + [("自己的别名", 30, "收到"), ("ari", 31, "收到")]
         self.assertFalse(self.share(lines).exists())

@@ -13,6 +13,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import PurePosixPath
 
+EMPTY_BODY = "[未导出正文]"
 LIMIT = 64 * 1024 * 1024
 HEADER = re.compile(
     r"^·([^\n]{1,160})\n(\d{4})年(\d{1,2})月(\d{1,2})日 (\d\d):(\d\d)(?::(\d\d))?\n",
@@ -31,7 +32,7 @@ def sha(data):
 def parse(raw):
     if len(raw) > 8 * 1024 * 1024:
         raise ValueError
-    text = raw.decode("utf-8-sig").replace("\r\n", "\n").strip()
+    text = raw.decode("utf-8-sig").replace("\r\n", "\n").strip() + "\n"
     heads = list((HEADER if HEADER.match(text) else PLAIN).finditer(text))
     if not heads or heads[0].start() or len(heads) > 20000:
         raise ValueError
@@ -42,9 +43,9 @@ def parse(raw):
         body = text[
             m.end() : heads[i + 1].start() if i + 1 < len(heads) else None
         ].strip()
-        if not speaker or not body or len(body) > 60000 or "\0" in body:
+        if not speaker or len(body) > 60000 or "\0" in body:
             raise ValueError
-        rows.append((speaker, at, body))
+        rows.append((speaker, at, body or EMPTY_BODY))
     return rows
 
 
@@ -110,7 +111,7 @@ def aligned_ocr(old, rows):
     positions = defaultdict(list)
     for pos, i in enumerate(text_indices):
         sender, body, _, at = rows[i]
-        if len(normal(body)) >= 6:
+        if body != EMPTY_BODY and len(normal(body)) >= 6:
             positions[sender, normal(body), at // 60].append(pos)
     for _, items in groupby(range(len(old)), lambda j: old[j][0]):
         group = list(items)
@@ -141,7 +142,8 @@ def aligned_ocr(old, rows):
                 break
             a, b = normal(body), normal(rows[i][1])
             if a == b:
-                exact.add(a)
+                if body != EMPTY_BODY:
+                    exact.add(a)
             else:
                 # A single missed OCR glyph between otherwise exact neighbors.
                 short = normalize("NFKC", a)
@@ -242,7 +244,12 @@ def reconcile(db, rows):
     new = triples(rows)
     counts = Counter(new)
     for i, t in enumerate(new):
-        if counts[t] != 1 or len(anchors[t]) != 1 or len(set(t)) < 2:
+        if (
+            counts[t] != 1
+            or len(anchors[t]) != 1
+            or len(set(t)) < 2
+            or any(body == EMPTY_BODY for _, body in t)
+        ):
             continue
         j = anchors[t][0]
         if all(

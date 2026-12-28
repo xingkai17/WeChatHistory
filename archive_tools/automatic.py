@@ -84,7 +84,7 @@ def identify(root, rows, aliases):
     competing = set()
     start = min(t for _, t, _ in rows) // 60 * 60
     end = max(t for _, t, _ in rows) // 60 * 60 + 59
-    authors = {w.casefold() for w, _, _ in rows}
+    authors = {w.casefold() for w, _, body in rows if body != imports.EMPTY_BODY}
     for key, title in chats:
         if not re.fullmatch(r"[a-f0-9]{16}(?:[a-f0-9]{16})?", key):
             continue
@@ -132,7 +132,7 @@ def identify(root, rows, aliases):
         hits = set()
         for who, at, body in rows:
             text = imports.normal(body)
-            if len(text) < 5:
+            if body == imports.EMPTY_BODY or len(text) < 5:
                 continue
             sender = "me" if who.casefold() in mine else "other"
             k = (text, at // 60, sender)
