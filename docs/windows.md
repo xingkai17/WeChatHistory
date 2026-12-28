@@ -8,7 +8,7 @@ Windows 版处于试用阶段。使用 Windows Graphics Capture 按窗口句柄�
 
 - Windows 10 1903 及以上或 Windows 11，x64，微信 4.x 桌面客户端。不同微信版本、缩放和主题下的布局仍需真机验证。
 - 安装 [Python 3.12 x64](https://www.python.org/downloads/windows/)，保留 Python Launcher。执行 `py -3.12 --version` 确认版本。若提示缺少运行库，检查 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。
-- 下载并解压[项目 ZIP](https://github.com/xingkai17/WeChatHistory/archive/refs/heads/main.zip)，或使用 Git 克隆。放在有写权限且不会同步到云盘的个人目录，避免与其他账号共用上级目录。
+- 下载并解压[项目 ZIP](https://github.com/xingkai17/WeChatHistory/archive/refs/heads/master.zip)，或使用 Git 克隆。放在有写权限且不会同步到云盘的个人目录，避免与其他账号共用上级目录。
 
 打开含有 `windows.cmd` 的目录，在地址栏输入 `powershell` 并回车。后续每个终端都从这个目录启动。首次安装需要联网，完成后采集可离线运行。
 
