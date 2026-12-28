@@ -5,10 +5,12 @@
 <title>WeChatHistory · 微信记录 · 本地档案</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/library.css">
 <header>
   <div class="logo"><svg viewBox="0 0 32 32"><path d="M6 6h20v15H15l-6 5v-5H6Z"/><path d="M11 11h10m-10 5h6"/></svg></div>
   <h1>微信记录</h1><div id="stats"></div>
-  <div class="local"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>本机只读</div>
+  <div class="local"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>本机档案</div>
+  <button id="openLibrary" aria-haspopup="dialog">资料中心</button>
   <button id="work" aria-haspopup="dialog">工作助手 <span id="badge"></span></button>
   <button id="compose" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20H4Zm10-10 4 4"/></svg>帮我回复</button>
   <button id="portrait" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 10v4m4-9v14m4-16v18m4-14v10m4-7v4"/></svg>我的语言画像</button>
@@ -107,11 +109,82 @@
     <p class="method">只读本地采集片段。规则提取和模型归纳可能有误，请核对原文。任务详情、项目关键词、采纳统计与联系人关联仅保存在当前浏览器。</p>
   </div>
 </dialog>
+<dialog id="library">
+  <div class="libHead"><h2>资料中心</h2><small>本机档案</small><select class="modelChoice" aria-label="资料模型"><option value="">本地 MLX</option></select><button id="libClose" aria-label="关闭资料中心">×</button></div>
+  <nav id="libNav">
+    <button data-pane="intake">导入记录</button><button data-pane="jobs">批次与附件</button>
+    <button data-pane="scenes">群聊与技能</button><button data-pane="daily">每日简报</button>
+    <button data-pane="topics">跨项目分析</button><button data-pane="vault">同步与备份</button>
+  </nav>
+  <div id="libBody">
+    <div id="intake">
+      <h3>补充聊天记录</h3>
+      <p>在微信中多选消息，合并转发到其他应用，保存 ZIP 或 TXT。每批最多 64 MiB，可多选同一会话的文件。先预览，再决定写入。</p>
+      <div class="tools"><input id="archives" type="file" multiple accept=".zip,.txt"><button id="previewFiles">预览文件</button><button id="readInbox">查看 Mac 分享</button></div>
+      <details><summary>如何从手机或 Mac 分享？</summary>
+        <p>Mac 安装共享扩展后选择「存入微信档案」，再点「查看 Mac 分享」。iPhone 可在分享页使用「保存微信档案」或隔空投送传给 Mac，Android 可用「保存微信档案」保存后通过 USB 传到电脑。收到文件后选择上方「预览文件」。未提供 ZIP 时也可上传含时间和发言人的 UTF-8 聊天 TXT。</p>
+      </details>
+      <div id="batchList"></div>
+      <div id="mapping" hidden>
+        <h3>核对归属</h3>
+        <div class="tools"><select id="destinationChat" aria-label="导入会话"></select><input id="newTitle" placeholder="新会话名称" maxlength="140"><label id="newGroup"><input type="checkbox" checked id="asGroup">群聊</label></div>
+        <div class="tools"><span>我的昵称</span><select id="myAlias"></select><button class="primary" id="writeFiles">确认导入所选批次</button></div>
+        <small>同名不代表同一个人。昵称留空时全部记作对方。已导入的相同文件将跳过。</small>
+      </div>
+    </div>
+    <div id="jobs" hidden>
+      <h3>导入历史</h3><p>附件按批次保存。识图需本机 Ollama，转写需本地语音模型。请仅处理可信文件。</p>
+      <div id="journal"></div>
+    </div>
+    <div id="scenes" hidden>
+      <h3>给会话配置分析技能</h3>
+      <div class="tools"><select id="sceneChat" aria-label="选择会话"></select><select id="preset" aria-label="技能模板"></select><button id="createSkill">新建</button></div>
+      <div class="tools"><input id="skillTitle" maxlength="40" placeholder="技能名称"><input type="file" id="skillFile" accept=".md,.txt"></div>
+      <textarea id="instructions" maxlength="1800" rows="4" placeholder="分析要求，只处理文字，不执行脚本"></textarea>
+      <div class="tools"><button id="bind" class="primary">保存并绑定此会话</button><button id="saveSkill">导出技能</button><button id="dropSkill">删除自定义技能</button></div>
+      <p>按当前技能分析最近 50 条文字，按请求长度截断。切换模型不会触发发送。</p>
+      <div class="tools"><button id="applySkill">运行当前技能</button></div>
+      <pre id="sceneOutput" hidden></pre>
+      <h3>外部模型脱敏</h3>
+      <p>确认前自动替换常见号码、邮箱、链接、密钥和已知昵称。可添加公司名、项目名等，每行一项。仍需人工核对。</p>
+      <textarea id="privacyWords" placeholder="自定义隐私词" rows="3"></textarea>
+      <div class="tools"><button id="savePrivacy">保存脱敏词</button></div>
+    </div>
+    <div id="daily" hidden>
+      <div class="tools"><input id="briefDate" type="date"><button id="today">今天</button><button id="summaryAI">AI 整理</button><button id="briefDownload">导出简报</button></div>
+      <p>按消息日期统计，缺失时使用采集日期。仅覆盖已归档片段。页面打开时自动更新，AI 整理需手动触发。</p>
+      <div id="briefMetrics" class="facts"></div><pre id="briefText"></pre><pre id="briefResult" hidden></pre>
+    </div>
+    <div id="topics" hidden>
+      <h3>对照多个项目的决策与风险</h3>
+      <p>填入 2 至 8 个项目关键词，用逗号分隔。匹配会话名称和正文，按来源列出依据。</p>
+      <div class="tools"><input id="terms" placeholder="春日市集，夏季展览"><input id="focus" placeholder="共同问题，例如场地变更"></div>
+      <div class="tools"><button id="compare" class="primary">对照原文</button><button id="compareAI">AI 分析共性与差异</button></div>
+      <pre id="comparison" hidden></pre><pre id="compareResult" hidden></pre>
+      <h3>链接收藏</h3><p>从已归档消息提取网址，保留来源，不自动访问。</p>
+      <div class="tools"><input id="linkFilter" placeholder="筛选链接或会话"><label><input id="onlyStars" type="checkbox">只看收藏</label></div><div id="bookmarks"></div>
+    </div>
+    <div id="vault" hidden>
+      <h3>同步到 Obsidian 或本地目录</h3>
+      <p>用 Chrome 或 Edge 选择独立目录。导出明文 Markdown，会话原文可能含敏感信息。请勿选择公共目录或未经批准的同步盘。</p>
+      <div class="tools"><select id="noteChat" aria-label="同步范围"></select><button id="pickDir">选择目录</button><button id="syncNotes" class="primary">同步所选记录</button><button id="singleNote">下载 Markdown</button></div>
+      <label><input type="checkbox" id="autoNote">页面打开期间自动更新已确认范围</label>
+      <h3>加密备份与恢复</h3>
+      <p>备份会话库、导入附件与本浏览器的工作设置，最大 160 MiB。先暂停采集以保持数据一致。请自行保管密码。</p>
+      <div class="tools"><input type="password" autocomplete="new-password" id="passphrase" placeholder="备份密码，至少 12 位"><button id="encrypt">下载加密备份</button></div>
+      <div class="tools"><input id="restoreFile" type="file" accept=".wch"><button id="decrypt">恢复至新目录</button></div>
+      <p>恢复后不覆盖当前档案。核对目录后按使用说明切换。</p>
+      <pre id="recovered" hidden></pre>
+      <button id="settingsRestore" hidden>恢复浏览器设置</button>
+    </div>
+  </div>
+  <div id="libStatus" role="status">所有导入均需确认，不操作微信。</div>
+</dialog>
 <dialog id="modelConfirm">
   <form method="dialog">
     <h2>确认本次模型请求</h2>
     <p id="destination"></p>
-    <p>以下内容将交给所选服务处理，可能包含聊天原文和姓名。取消不会发送。</p>
+    <p>以下内容将交给所选服务处理，已尝试脱敏，仍可能包含聊天原文和姓名。取消不会发送。</p>
     <pre id="outbound"></pre>
     <div class="tools"><button value="cancel" autofocus>取消</button><button value="yes">确认发送本次内容</button></div>
   </form>
@@ -120,4 +193,5 @@
 <script src="/workspace.js"></script>
 <script src="/desk.js"></script>
 <script src="/app.js"></script>
+<script src="/library.js"></script>
 </html>

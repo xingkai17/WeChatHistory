@@ -58,7 +58,7 @@ function clock(t, seconds=false) {
   return pad(d.getHours())+':'+pad(d.getMinutes())+(seconds?':'+pad(d.getSeconds()):'');
 }
 function timeInfo(m) {
-  const label=m.time_source==='wechat'?'微信显示':m.time_source==='inferred'?'推算':'未知';
+  const label=m.time_source==='import'?'文件导入':m.time_source==='wechat'?'微信显示':m.time_source==='inferred'?'推算':'未知';
   const message=m.message_at?label+' '+clock(m.message_at):'消息时间未知';
   const capture=m.captured_at?'采集于 '+dayKey(m.captured_at)+' '+clock(m.captured_at,true):'采集时间未知';
   const info=el('div','time-info',message+(m.captured_at?' · '+capture:''));
@@ -188,6 +188,7 @@ async function load(force=false) {
       const mine=chats.reduce((a,c)=>a+c.messages.filter(m=>m.sender==='me').length,0);
       $('stats').replaceChildren(el('b','',chats.length),'会话',el('b','',total),'消息',el('b','',mine),'我发送');
       refreshDesk();
+      window.dispatchEvent(new Event("archive-loaded"));
       render(!lastData);
       if($('profile').open) renderProfile();
       if($('reply').open) replyProfile();

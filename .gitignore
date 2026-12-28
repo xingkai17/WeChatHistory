@@ -13,3 +13,6 @@ __pycache__/
 
 .venv-mcp/
 .venv-desktop/
+/native/share/build/
+/native/mobile/*/build/
+/native/mobile/ios/*.xcodeproj/

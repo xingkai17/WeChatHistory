@@ -326,6 +326,8 @@ def decide(db, root, number, accept, *, automatic=False, reason=None):
         (name, *stats, count, int(time.time()), target),
     )
     db.execute("UPDATE contact_ids SET id=? WHERE id=?", (target, source))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='imports'").fetchone():
+        db.execute("UPDATE imports SET chat=? WHERE chat=?", (target, source))
     db.execute("DELETE FROM conversations WHERE id=?", (source,))
     db.execute(
         "UPDATE rename_candidates SET status='closed' WHERE (source=? OR target=?) AND status='pending'",

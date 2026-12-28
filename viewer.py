@@ -1,4 +1,4 @@
-"""Read-only desktop viewer for the passive WeChat archive."""
+"""Local desktop viewer for the passive WeChat archive."""
 
 import json
 import os
@@ -11,6 +11,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from archive_tools import service
 from analysis.analyst import Analyst
 from analysis import providers, codex_cli
 from analysis.local_model import infer
@@ -19,6 +20,8 @@ from collector.previews import coverage
 from project_paths import DATA as ROOT, WEB as ASSETS
 
 FILES = {
+    "/library.js": ("library.js", "text/javascript"),
+    "/library.css": ("library.css", "text/css"),
     "/workspace.js": ("workspace.js", "text/javascript"),
     "/insights.js": ("insights.js", "text/javascript"),
     "/": ("index.html", "text/html"),
@@ -111,13 +114,16 @@ class Viewer(BaseHTTPRequestHandler):
 
     def do_POST(self):
         host = "127.0.0.1:" + str(self.server.server_port)
-        if (self.path not in ("/api/model","/api/search") or self.headers.get("Host") != host
+        if (self.path not in ("/api/model","/api/search","/api/library") or self.headers.get("Host") != host
                 or self.headers.get("Origin") != "http://" + host
                 or self.headers.get("X-Archive-Viewer") != "1"
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, "text/plain", b"Forbidden")
         try:
             size = int(self.headers.get("Content-Length", "0"))
+            if self.path == "/api/library":
+                self.connection.settimeout(60)
+                return service.serve(self, ROOT, size)
             if not 0 < size <= 40000:
                 raise ValueError
             self.connection.settimeout(10)

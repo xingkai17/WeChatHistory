@@ -1,0 +1,58 @@
+import AppKit
+import UniformTypeIdentifiers
+
+@objc(ArchiveShare)
+final class ArchiveShare: NSViewController {
+  let status = NSTextField(wrappingLabelWithString: "只将所选 ZIP 或 TXT 保存至本机待导入目录，暂不写入聊天档案。")
+  override func loadView() {
+    let box = NSStackView(views: [
+      status,
+      NSButton(title: "存入待导入目录", target: self, action: #selector(save(_:))),
+      NSButton(title: "取消", target: self, action: #selector(cancel)),
+    ])
+    box.orientation = .vertical
+    box.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+    box.frame = NSRect(x: 0, y: 0, width: 340, height: 170)
+    view = box
+    preferredContentSize = box.frame.size
+  }
+  @objc func cancel() { extensionContext?.cancelRequest(withError: CocoaError(.userCancelled)) }
+  @objc func save(_ button: NSButton) {
+    button.isEnabled = false
+    let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
+    let files = items.flatMap { $0.attachments ?? [] }
+    guard files.count == 1, let provider = files.first,
+      let type = [UTType.zip, .plainText, .fileURL].first(where: {
+        provider.hasItemConformingToTypeIdentifier($0.identifier)
+      })
+    else {
+      status.stringValue = "请一次只分享一个 ZIP 或 TXT。"
+      return
+    }
+    let receive: (URL?) -> Void = { url in
+      do {
+        guard let url = url, ["zip", "txt"].contains(url.pathExtension.lowercased()),
+          (try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])).isRegularFile
+            == true,
+          (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? Int.max <= 67_108_864
+        else { throw CocoaError(.fileReadUnknown) }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+          .appendingPathComponent("Inbox")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let to = dir.appendingPathComponent(UUID().uuidString).appendingPathExtension(
+          url.pathExtension.lowercased())
+        try Data(contentsOf: url).write(to: to, options: .atomic)
+        DispatchQueue.main.async { self.extensionContext?.completeRequest(returningItems: nil) }
+      } catch {
+        DispatchQueue.main.async { self.status.stringValue = "保存失败，请检查文件格式和大小（最大 64 MiB）。" }
+      }
+    }
+    if type == .fileURL {
+      provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, _ in
+        receive(item as? URL)
+      }
+    } else {
+      provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in receive(url) }
+    }
+  }
+}

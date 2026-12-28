@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.wechathistory.receive" android:versionCode="1" android:versionName="1.0">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <application android:label="保存微信档案" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.Dialog">
+    <activity android:name=".Receive" android:exported="true" android:excludeFromRecents="true">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="application/zip"/>
+        <data android:mimeType="application/octet-stream"/>
+        <data android:mimeType="text/plain"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

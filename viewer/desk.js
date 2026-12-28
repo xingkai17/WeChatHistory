@@ -41,6 +41,7 @@ async function model(task,content) {
   const choice=document.querySelector('.modelChoice').value;
   if(choice) {
     const provider=providers[Number(choice)];
+    payload.content=maskPrivate(content).slice(0,6000);
     if(!provider || !await confirmRequest(provider,payload.content)) throw Error('已取消发送');
     Object.assign(payload,{provider,confirmed:true});
   }

@@ -1,0 +1,35 @@
+name: WeChatHistory
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  SWIFT_VERSION: "5.0"
+  CURRENT_PROJECT_VERSION: 1
+  MARKETING_VERSION: "1.0"
+  GENERATE_INFOPLIST_FILE: YES
+targets:
+  WeChatHistory:
+    type: application
+    platform: iOS
+    sources: [Host.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.wechathistory.mobile
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    dependencies:
+      - target: Receive
+  Receive:
+    type: app-extension
+    platform: iOS
+    sources: [Receive.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.wechathistory.mobile.receive
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: 保存微信档案
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ArchiveShare
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsFileWithMaxCount: 1

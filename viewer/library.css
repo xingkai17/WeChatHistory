@@ -1,0 +1,154 @@
+#openLibrary {
+  padding: 9px 12px;
+  background: #eaf7f3;
+  color: var(--green);
+  border-radius: 9px;
+  white-space: nowrap;
+}
+#library {
+  width: min(920px, 96vw);
+  height: min(780px, 92dvh);
+  max-height: 95dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  color: inherit;
+  background: #f6f9f8;
+}
+#library[open] {
+  display: flex;
+  flex-direction: column;
+}
+#library::backdrop {
+  background: #102d4066;
+}
+#library [hidden] {
+  display: none;
+}
+.libHead,
+#libNav,
+#libStatus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 24px;
+  background: white;
+}
+#libClose {
+  margin-left: auto;
+  font-size: 24px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--wash);
+}
+#libNav {
+  padding-top: 0;
+  overflow-x: auto;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+}
+#libNav .on,
+#library .primary {
+  background: var(--green);
+  color: #fff;
+}
+#libBody {
+  overflow: auto;
+  flex: 1;
+  padding: 12px 26px 24px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+#library h3 {
+  font-size: 17px;
+  margin: 18px 0 5px;
+}
+#library p,
+#library small {
+  color: var(--dim);
+  font-size: 13px;
+}
+#library summary,
+#libStatus {
+  color: var(--green);
+  cursor: pointer;
+  font-size: 13px;
+}
+#libStatus {
+  cursor: default;
+  border-top: 1px solid var(--line);
+}
+#library article,
+#library pre,
+#library textarea {
+  display: block;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 10px 0;
+}
+#library textarea,
+#library pre {
+  font: inherit;
+  white-space: pre-wrap;
+  width: 100%;
+  resize: vertical;
+  color: inherit;
+}
+#library label {
+  background: transparent;
+  padding: 0;
+  gap: 6px;
+  cursor: pointer;
+  height: auto;
+}
+#library input[type='checkbox'] {
+  width: auto;
+  min-width: 0;
+  accent-color: var(--green);
+}
+#library .tools select {
+  max-width: min(100%, 320px);
+}
+#library .tools button {
+  white-space: normal;
+}
+#library .facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+#library .facts b {
+  display: block;
+  font-size: 21px;
+}
+#library button:hover {
+  filter: brightness(0.94);
+}
+@media (max-width: 1150px) {
+  header #stats,
+  header .local {
+    display: none;
+  }
+  header h1 {
+    margin-right: auto;
+  }
+  header {
+    gap: 5px;
+    overflow: auto;
+  }
+  header button {
+    flex-shrink: 0;
+  }
+}
+
+#library .modelChoice {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--green);
+  max-width: 34vw;
+}
