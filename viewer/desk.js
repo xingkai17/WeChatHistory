@@ -63,8 +63,7 @@ function dropContext() {
   $('context').textContent='';
   $('replyScene').value=scenes[0];
 }
-function bringChat() {
-  const r=records.find(r=>r.chat.id===selected&&!r.me);
+function bringChat(r=records.find(r=>r.chat.id===selected&&!r.me)) {
   if(!r) { $('replyStatus').textContent='所选会话没有可用的对方消息'; return; }
   clearDrafts();
   contextChat=r.chat.id;
@@ -151,7 +150,8 @@ async function switchNotifications() {
 }
 function updateBadge() {
   const due=records.filter(overdue);
-  $('badge').textContent=due.length?due.length+' 待跟进':'';
+  $('badge').textContent=due.length?String(due.length):'';
+  $('work').title=due.length?due.length+' 项待跟进':'工作助手';
   if(!due.length||!enabled()) return;
   try {
     const keys=due.map(r=>taskKey(r)+'.notified');
@@ -320,6 +320,7 @@ function drawDesk() {
   for(const btn of $('tabs').children) {
     const active=btn.dataset.view===view;
     toggle(btn,active); $(btn.dataset.view).hidden=!active;
+    if(active && $('desk').open) btn.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   if(view!=='contacts') $('links').hidden=true;
   if(view==='coverage') {renderCoverage(); return;}
@@ -426,7 +427,7 @@ function initDesk() {
   $('scene').onchange=renderProfile;
   $('skill').onclick=downloadSkill;
   $('replyScene').onchange=()=>{clearDrafts(); replyProfile();};
-  $('fromChat').onclick=bringChat;
+  $('fromChat').onclick=()=>bringChat();
   $('aiReply').onclick=aiDraft;
   $('reportDay').value=dayKey(Date.now()/1000);
   $('exitDesk').onclick=()=>$('desk').close();
@@ -436,6 +437,7 @@ function initDesk() {
   };
   $('work').onclick=open;
   for(const btn of $('tabs').children) btn.onclick=()=>{
+    document.querySelector('.desk-body').scrollTop=0;
     view=btn.dataset.view; limit=30; drawDesk(); if(view==="coverage") readCoverage();
   };
   for(const id of ['kind','order','state','period','reportDay','contact']) $(id).onchange=()=>{limit=30;drawDesk();};

@@ -25,7 +25,9 @@ function stamp(t,full=false) {
 }
 function avatar(c) {
   const short = Array.from(c.name.replace(/[\s【】［］]/g,'')).slice(0,2).join('');
-  return el('div','avatar a'+(parseInt(c.id.slice(-4),16)%6),c.category?'群':short);
+  const chip=el('div','avatar a'+(parseInt(c.id.slice(-4),16)%6),short||'群');
+  if(c.category) chip.append(el('span','groupMark','群'));
+  return chip;
 }
 function toggle(button,on) {
   button.classList.toggle('on',on);
@@ -61,7 +63,8 @@ function timeInfo(m) {
   const label=m.time_source==='import'?'文件导入':m.time_source==='wechat'?'微信显示':m.time_source==='inferred'?'推算':'未知';
   const message=m.message_at?label+' '+clock(m.message_at):'消息时间未知';
   const capture=m.captured_at?'采集于 '+dayKey(m.captured_at)+' '+clock(m.captured_at,true):'采集时间未知';
-  const info=el('div','time-info',message+(m.captured_at?' · '+capture:''));
+  const info=el('div','time-info',message);
+  if(m.captured_at) info.append(el('span','captured',' · '+capture));
   info.title=(m.message_at?dayKey(m.message_at)+' ':'')+message+' · '+capture;
   return info;
 }
@@ -77,6 +80,10 @@ function filterChats() {
 }
 function render(reset=true) {
   const results = filterChats();
+  $('listCount').textContent=results.length;
+  $('dateToggle').classList.toggle('applied',Boolean($('day').value));
+  $('dateLabel').textContent=$('day').value||'日期';
+  $('searchKey').hidden=Boolean(query);
   $('clearDay').disabled=!$('day').value;
   document.querySelector('[data-mode="extra"]').disabled=Boolean($('day').value);
   let current = results.find(c=>c.id===selected);
@@ -145,7 +152,11 @@ function renderThread(c,reset) {
   for(const btn of $('modes').children) toggle(btn,btn.dataset.mode===mode);
   imageObserver.disconnect();
   box.replaceChildren();
+  $('replyHere').disabled=true;
+  $('replyHere').onclick=null;
+  $('bottom').disabled=!c;
   $('name').textContent=c?.name || '未选择会话';
+  $('name').title=c?.name||'';
   $('details').textContent='';
   $('status').textContent='';
   $('people').hidden=true;
@@ -170,6 +181,19 @@ function renderThread(c,reset) {
   $('details').textContent=category+'　·　最近入库 '+stamp(c.updated,true);
   const extra=mode==='extra';
   const rows=extra ? c.extra.map(body=>({body})) : c.messages.filter(m=>mode==='me'?m.sender==='me':!member||m.person===member);
+  if(!extra && mode==='all'){
+    const visible=new Set(rows);
+    const target=records.find(r=>r.chat.id===c.id&&!r.me&&visible.has(r.m));
+    if(target){
+      $('replyHere').disabled=false;
+      $('replyHere').onclick=()=>{
+        if(($('incoming').value||$('intent').value||$('drafts').childElementCount) &&
+           !confirm('带入当前消息会替换回复框里的内容，继续吗？')) return;
+        openReply();
+        bringChat(target);
+      };
+    }
+  }
   if(c.unavailable) box.append(el('div','empty','该会话归档读取不完整，请刷新重试'));
   else if(!rows.length) box.append(el('div','empty',extra?'没有其他文字':mode==='me'?'没有匹配的本人消息':'没有气泡消息，可查看其他文字'));
   let segment, previousTime;
@@ -178,7 +202,7 @@ function renderThread(c,reset) {
       segment=m.segment; previousTime=null;
       box.append(el('div','divider','采集片段 '+segment));
     }
-    if(!extra && m.message_at && m.message_at!==previousTime) {
+    if(!extra && m.message_at && (!previousTime || dayKey(m.message_at)!==dayKey(previousTime) || Math.abs(m.message_at-previousTime)>=300)) {
       const caption=dayKey(m.message_at)+'  '+clock(m.message_at)+(m.time_source==='inferred'?'（推算）':'');
       box.append(el('div','divider clock',caption));
     }
@@ -233,9 +257,11 @@ async function load(force=false) {
       if($('reply').open) replyProfile();
       lastData=raw;
     }
+    $('updated').textContent='读取于 '+clock(Date.now()/1000,true);
     $('sync').textContent='仅本机统计 · 页面可见时每 15 秒检查 · 上次读取 '+clock(Date.now()/1000,true);
     $('refresh').title='上次读取 '+new Date().toLocaleTimeString();
   } catch {
+    $('updated').textContent='读取失败';
     $('status').textContent='读取失败，请检查本机服务后刷新';
     $('replyScope').textContent='记录读取失败，使用已有样本或通用口语';
     $('health').textContent='读取失败，数据可能过期';
@@ -253,6 +279,37 @@ function changeDate() {
 $('day').onchange=$('basis').onchange=changeDate;
 $('clearDay').onclick=()=>{$('day').value=''; changeDate();};
 $('refresh').onclick=()=>load(true);
+$('dateToggle').onclick=()=>{
+  const dates=$('dateFilters');
+  dates.hidden=!dates.hidden;
+  $('dateToggle').setAttribute('aria-expanded',String(!dates.hidden));
+};
+function focusList(){
+  document.body.classList.remove('open');
+  $('search').focus();
+  $('search').select();
+}
+$('conversations').onclick=focusList;
+if(!/Mac/i.test(navigator.platform)) $('searchKey').textContent='Ctrl K';
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){
+    e.preventDefault();focusList();
+  }
+});
+function density(compact){
+  const thread=$('thread');
+  const end=thread.scrollHeight-thread.scrollTop-thread.clientHeight<50;
+  thread.classList.toggle('compact',compact);
+  $('compact').setAttribute('aria-pressed',String(compact));
+  if(end)thread.scrollTop=thread.scrollHeight;
+}
+density(saved('wechat.compact',false));
+$('compact').onclick=()=>{
+  const compact=!$('thread').classList.contains('compact');
+  density(compact);
+  persist('wechat.compact',compact);
+};
+$('openCoverage').onclick=()=>{chooseView('coverage');$('work').click();};
 $('search').oninput=e=>{member='';query=e.target.value.trim().toLowerCase();mode='all';$('list').scrollTop=0;render();};
 for(const btn of $('types').children) btn.onclick=()=>{type=btn.dataset.type;$('list').scrollTop=0;render();};
 for(const btn of $('modes').children) btn.onclick=()=>{mode=btn.dataset.mode;renderThread(filterChats().find(c=>c.id===selected),true);};

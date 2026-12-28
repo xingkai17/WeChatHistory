@@ -700,7 +700,10 @@ function maskPrivate(text) {
   const hub = initHub({ api, tap, guard, line, status, download });
   async function show(id) {
     active = id;
-    for (const button of $('libNav').children) toggle(button, button.dataset.pane === id);
+    for (const button of $('libNav').children) {
+      toggle(button, button.dataset.pane === id);
+      if (button.dataset.pane === id) button.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
     for (const pane of $('libBody').children) pane.hidden = pane.id !== id;
     $('libBody').scrollTop = 0;
     status('操作仅作用于本地档案，模型请求请核对发送范围。');
@@ -730,6 +733,9 @@ function maskPrivate(text) {
     if (id === 'vault') selectChats('noteChat', '全部会话');
   }
   for (const b of $('libNav').children) b.onclick = guard(() => show(b.dataset.pane));
+  for (const [key,pane] of Object.entries({openHome:'home',quickImport:'intake',openAccounts:'accounts'})) {
+    tap(key,()=>{ $('library').showModal(); return show(pane); });
+  }
   tap('openLibrary', () => {
     $('library').showModal();
     return show(location.hash === '#home' ? 'home' : 'intake');
