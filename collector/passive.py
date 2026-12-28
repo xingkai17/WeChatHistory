@@ -1,6 +1,7 @@
 """Observe the foreground conversation without generating input events."""
 
 import argparse
+from contextlib import closing
 import hashlib
 import itertools
 import os
@@ -293,7 +294,7 @@ def store(
 ):
     if members is not None or title_text.startswith("群聊·"):
         contact = None
-    with sqlite3.connect(root / "conversations.sqlite") as index:
+    with closing(sqlite3.connect(root / "conversations.sqlite")) as index, index:
         prepare_index(index)
         digest, reason, hints = identity.resolve(
             index, root, title_text, rows, other, members, prints, contact, marker
@@ -323,7 +324,7 @@ def store(
                 0
             ]
         stats = archive.stats()
-        with sqlite3.connect(root / "conversations.sqlite") as db:
+        with closing(sqlite3.connect(root / "conversations.sqlite")) as db, db:
             if contact:
                 db.execute(
                     """INSERT INTO contact_ids VALUES(?,?,?)

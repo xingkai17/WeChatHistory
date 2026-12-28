@@ -1,5 +1,6 @@
 """Synthetic Windows frames only. Never access a user's chat window in tests."""
 from pathlib import Path
+import os
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -104,3 +105,36 @@ class WindowsTests(unittest.TestCase):
         from collector.history import ocr
         self.assertIsInstance(unlocked(),bool)
         self.assertTrue(ocr(cv2.resize(example()[130:166,375:540],None,fx=3,fy=3)))
+
+    @unittest.skipUnless(sys.platform == "win32" and os.getenv("GITHUB_ACTIONS") == "true",
+                         "synthetic HWND on disposable Windows runner only")
+    def test_native_frame(self):
+        import time
+        import tkinter as tk
+        import win32gui
+        from collector.windows.capture import Stream, select_window
+        # CI owns this test window. No desktop or WeChat session is used.
+        select_window()
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.overrideredirect(True)
+        root.geometry("1120x720")
+        ok, data = cv2.imencode(".png", example())
+        self.assertTrue(ok)
+        picture = tk.PhotoImage(data=data.tobytes())
+        tk.Label(root, image=picture, bd=0, highlightthickness=0).pack()
+        root.update()
+        hwnd = win32gui.GetAncestor(root.winfo_id(), 2)
+        self.assertEqual(win32gui.GetClientRect(hwnd), (0,0,1120,720))
+        stream = Stream(Window(hwnd, os.getpid(), 96))
+        self.addCleanup(stream.close)
+        for _ in range(60):
+            root.update()
+            time.sleep(.1)
+            try:
+                frame = normalize(stream.get(),96)
+            except ValueError:
+                continue
+            self.assertEqual(len(boxes(locate(frame).body(frame))),2)
+            return
+        self.fail("No synthetic frame delivered")
