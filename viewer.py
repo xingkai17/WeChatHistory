@@ -11,7 +11,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from archive_tools import service
+from archive_tools import imports, service
 from analysis.analyst import Analyst
 from analysis import providers, codex_cli
 from analysis.local_model import infer
@@ -36,6 +36,23 @@ def reader(path):
     db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)
     db.row_factory = sqlite3.Row
     return closing(db)
+
+
+def link_images(db, chats):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='assets'").fetchone():
+        return
+    # Only resolve explicit references with a unique file in the same conversation.
+    images = {(chat, name): digest for chat, name, digest in db.execute("""
+        SELECT i.chat, a.name, min(a.digest) FROM assets a JOIN imports i ON i.hash=a.batch
+        GROUP BY i.chat, a.name HAVING count(DISTINCT a.digest)=1
+    """)}
+    for chat in chats:
+        for m in chat["messages"]:
+            if m["time_source"] != "import":
+                continue
+            ref = re.fullmatch(r"\[图片\]\s*(.+\.(?:jpe?g|png|gif|webp))", m["body"], re.I)
+            if ref and (digest := images.get((chat["id"], ref[1]))):
+                m["image_id"] = digest
 
 
 def snapshot(root):
@@ -107,7 +124,7 @@ class Viewer(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         )
         self.end_headers()
         self.wfile.write(body)
@@ -156,6 +173,14 @@ class Viewer(BaseHTTPRequestHandler):
         if self.path in FILES:
             name, mime = FILES[self.path]
             return self.reply(200, mime, (ASSETS / name).read_bytes())
+        image = re.fullmatch(r"/api/image/([a-f0-9]{64})", self.path)
+        if image and self.headers.get("X-Archive-Viewer") == "1":
+            # Immutable content-addressed blobs can be read in parallel.
+            try:
+                data = imports.asset(ROOT, image[1]).read_bytes()
+            except (OSError, ValueError):
+                return self.reply(404, "text/plain", b"Image unavailable")
+            return self.reply(200, "application/octet-stream", data)
         if self.path not in ("/api/history","/api/analysis","/api/coverage","/api/models"):
             return self.reply(404, "text/plain", b"Not found")
         if self.headers.get("X-Archive-Viewer") != "1":
@@ -172,6 +197,8 @@ class Viewer(BaseHTTPRequestHandler):
                 result = analysis.info
             else:
                 result = analysis.annotate(snapshot(ROOT))
+                with reader(ROOT / "conversations.sqlite") as db:
+                    link_images(db, result)
             data = json.dumps(result, ensure_ascii=False).encode()
         except sqlite3.Error:
             return self.reply(503, "text/plain", b"Archive unavailable")

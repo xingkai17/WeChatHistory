@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from archive_tools import backup, imports, service
-from viewer import snapshot
+from viewer import link_images, snapshot
 
 ROW = "·小林\n2026年4月17日 11:20\n入口在东门\n请签到\n"
 TEXT = (ROW + "·阿青\n2026年4月17日 11:21\n收到\n" * 2).encode()
@@ -74,6 +74,26 @@ class Library(unittest.TestCase):
                 self.assertEqual(result["added"], 3 if idx == 0 else 0)
                 self.assertFalse(path.exists())
                 self.assertEqual(len(snapshot(self.root)[0]["messages"]), 3)
+
+    def test_image_reference_must_be_unique_and_local_to_chat(self):
+        key = self.add(pack())["id"]
+
+        def images():
+            chats = [
+                {
+                    "id": chat,
+                    "messages": [{"time_source": "import", "body": "[图片] 图片.png"}],
+                }
+                for chat in [key, "other"]
+            ]
+            with closing(sqlite3.connect(self.root / "conversations.sqlite")) as db:
+                link_images(db, chats)
+            return [c["messages"][0].get("image_id") for c in chats]
+
+        self.assertEqual(images(), [imports.sha(b"example"), None])
+        with closing(sqlite3.connect(self.root / "conversations.sqlite")) as db, db:
+            db.execute("INSERT INTO assets SELECT batch, 2, name, 'other' FROM assets")
+        self.assertEqual(images(), [None, None])
 
     def test_roundtrip(self):
         data = pack()

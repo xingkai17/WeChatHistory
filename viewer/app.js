@@ -108,10 +108,42 @@ function render(reset=true) {
   if(!current) list.append(el('div','empty',$('day').value?'当天没有匹配记录，时间未知的消息未计入':query?'没有匹配的会话或文字':'暂无会话'));
   renderThread(current,reset);
 }
+const imageObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries) if(entry.isIntersecting){
+    imageObserver.unobserve(entry.target);
+    loadPicture(entry.target);
+  }
+});
+async function loadPicture(button) {
+  try {
+    const response=await fetch('/api/image/'+button.dataset.image,{headers:{'X-Archive-Viewer':'1'}});
+    if(!response.ok) throw Error();
+    const data=await response.blob();
+    if(!button.isConnected) return;
+    const image=new Image();
+    image.alt='导入的图片';
+    const url=URL.createObjectURL(data);
+    try {
+      image.src=url;
+      await image.decode();
+    } finally { URL.revokeObjectURL(url); }
+    button.replaceChildren(image);
+    button.onclick=()=>{
+      const dialog=$('pictureDialog');
+      dialog.prepend(image);
+      dialog.onclose=()=>button.prepend(image);
+      dialog.showModal();
+    };
+  } catch {
+    button.textContent='图片加载失败，点击重试';
+    button.onclick=()=>loadPicture(button);
+  }
+}
 function renderThread(c,reset) {
   const box=$('thread'), scroll=box.scrollTop;
   const stick=reset || box.scrollHeight-box.clientHeight-scroll<50;
   for(const btn of $('modes').children) toggle(btn,btn.dataset.mode===mode);
+  imageObserver.disconnect();
   box.replaceChildren();
   $('name').textContent=c?.name || '未选择会话';
   $('details').textContent='';
@@ -156,6 +188,13 @@ function renderThread(c,reset) {
     if(!extra) row.append(mine?el('div','avatar','我'):c.category?el('div','avatar',m.nickname?Array.from(m.nickname).slice(0,2).join(''):'?'):avatar(c));
     const bubble=el('div','bubble');
     highlight(bubble,m.body);
+    if(m.image_id){
+      const preview=el('button','message-picture','正在加载图片…');
+      preview.dataset.image=m.image_id;
+      preview.setAttribute('aria-label','查看大图');
+      bubble.prepend(preview);
+      imageObserver.observe(preview);
+    }
     if(extra) row.append(bubble);
     else {
       const block=el('div','speaker-block');
