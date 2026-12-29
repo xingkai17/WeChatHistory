@@ -6,23 +6,73 @@ from collections import defaultdict
 from datetime import datetime
 
 from archive_tools.quality import candidates
+from collector.member_names import folded
 from collector.message_time import parse_label
-from collector.previews import outgoing
+from collector.previews import clipped, norm, outgoing
+
+
+def incoming(row, chat):
+    """Require a unique whole bubble, not a nickname or a prefix alone."""
+    if not row.get("sidebar") or clipped(row["body"]):
+        return None, None
+    body = row["body"]
+    speaker = None
+    if chat.get("category"):
+        parts = re.split("[:：]", body, maxsplit=1)
+        if len(parts) != 2:
+            return None, None
+        speaker, body = parts[0].strip(), parts[1]
+        if (
+            not 1 <= len(speaker) <= 48
+            or speaker.startswith(("@", "[", "【"))
+            or speaker in ("我", "未知群成员")
+        ):
+            return None, None
+    text = norm(body)
+    if len(text) < (8 if speaker else 6) or re.fullmatch(r"\[.*\]", text):
+        return None, None
+    hits = [m for m in chat["messages"] if norm(m["body"]) == text]
+    if len(hits) != 1:
+        return None, None
+    m = hits[0]
+    if (
+        m["sender"] != "other"
+        or not m.get("captured_at")
+        or m["time_source"] == "import"
+        or not -120 <= m["captured_at"] - row["first_seen"] <= 600
+        or (speaker and m.get("nickname") and folded(speaker) != folded(m["nickname"]))
+    ):
+        return None, None
+    return m, speaker
 
 
 def enrich(chats, previews):
     by_id = {c["id"]: c for c in chats}
     clocks = defaultdict(set)
+    speakers = defaultdict(dict)
     for row in previews:
         chat = by_id.get(row.get("chat"))
-        if not chat or not row.get("outgoing"):
+        if not chat:
             continue
-        m = outgoing(row, chat)
-        if m and re.fullmatch(r"\d{1,2}[:：]\d{2}", row["stamp"] or ""):
-            seen = row["first_seen"]
-            t = parse_label(row["stamp"], datetime.fromtimestamp(seen))
-            if t and 0 <= seen - t <= 900 and t <= m["captured_at"]:
-                clocks[id(m)].add(t)
+        if row.get("outgoing"):
+            m, speaker = outgoing(row, chat), None
+        else:
+            m, speaker = incoming(row, chat)
+        if not m or not re.fullmatch(
+            r"(?:昨天|今天)?\s*\d{1,2}[:：]\d{2}", row["stamp"] or ""
+        ):
+            continue
+        seen = row["first_seen"]
+        t = parse_label(row["stamp"], datetime.fromtimestamp(seen))
+        if not t or not 0 <= seen - t <= 900 or t > m["captured_at"]:
+            continue
+        if speaker and not m.get("nickname"):
+            if not m.get("message_at") or m["message_at"] // 60 == t // 60:
+                speakers[id(m)][folded(speaker), t] = speaker
+            # An unconfirmed speaker is not independent clock evidence.
+            continue
+        if row.get("matched") or row.get("outgoing"):
+            clocks[id(m)].add(t)
 
     for chat in chats:
         segments = defaultdict(list)
@@ -31,6 +81,18 @@ def enrich(chats, previews):
         for rows in segments.values():
             bounds(rows, clocks)
         align(chat["messages"], bool(chat.get("category")))
+        for m in chat["messages"]:
+            options = speakers.get(id(m), {})
+            if len(options) != 1:
+                continue
+            (_, t), name = next(iter(options.items()))
+            start, end = m.get("time_bounds", (None, None))
+            if (
+                (not start or t >= start)
+                and (not end or t <= end)
+                and (not m.get("message_at") or t // 60 == m["message_at"] // 60)
+            ):
+                m["speaker_hint"] = name
 
 
 def bounds(rows, clocks):

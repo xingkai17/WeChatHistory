@@ -33,6 +33,7 @@ const assert = require('node:assert/strict');
     data[1].messages.push({
       ...message('稍后确认', 3),
       nickname: null,
+      speaker_hint: '示例昵称',
       message_at: null,
       time_source: 'unknown',
       time_bounds: [now - 600, null],
@@ -69,6 +70,8 @@ const assert = require('node:assert/strict');
     await mode.selectOption('unknown');
     assert.match(await content(), /不早于/);
     await click('#focusResults', '标注群成员');
+    await click('#focusEditor', '填入候选');
+    assert.equal(await page.getByLabel('本条群昵称').inputValue(), '示例昵称');
     await fill('本条群昵称', '手动示例');
     await click('#focusEditor', '保存本条昵称');
     await mode.selectOption('manual');

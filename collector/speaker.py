@@ -13,9 +13,22 @@ def label(strip, scale):
     hits = ocr(
         cv2.resize(strip, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     )
-    if len(hits) != 1:
+    if not 1 <= len(hits) <= 4:
         return None
+    hits = sorted(hits, key=lambda r: r[1])
     text, x, y, w, h, score = hits[0]
+    for part, left, top, width, height, confidence in hits[1:]:
+        gap = (left - x - w) * strip.shape[1]
+        if (
+            not -1 <= gap <= 8
+            or abs(y + h / 2 - top - height / 2) * strip.shape[0] > 2
+            or confidence < 0.55
+            or score < 0.55
+            or not 0.27 < height < 0.94
+        ):
+            return None
+        text += (" " if gap > 3 else "") + part
+        w = left + width - x
     text = text.strip()
     if (
         score < 0.3
@@ -50,15 +63,29 @@ def identify(image, y, x):
         return None, fingerprint
     gray = cv2.cvtColor(image[y - 25 : y - 3, x - 2 : x + 290], cv2.COLOR_BGR2GRAY)
     # A left-aligned, muted label with space below it, never a preceding bubble.
+    # Trim beyond a full blank gap after the name; keep enough trailing margin.
+    ink = np.flatnonzero((gray < 222).any(axis=0))
+    if ink.size:
+        gaps = np.flatnonzero(np.diff(ink) > 24)
+        if gaps.size and ink[gaps[0]] >= 10:
+            gray = gray[:, : ink[gaps[0]] + 15]
     if gray[:, :20].min() > 218 or gray.min() < 75 or gray[-2:].min() < 215:
         return None, fingerprint
     strip = cv2.normalize(gray, None, 0, 255, cv2.NORM_MINMAX)
     name = label(strip, 3)
     other = label(strip, 4)
     if name and other and folded(name) != folded(other):
+        # OCR often inserts a space between adjacent Chinese glyphs.
+        def joined(text):
+            return re.sub(r"(?<=[一-龥]) +(?=[一-龥])", "", text)
+
+        if joined(name) == joined(other):
+            retry = label(cv2.equalizeHist(strip), 5)
+            if retry in (name, other):
+                return retry, fingerprint
         return None, None
     if not name or not other:
-        # Rescue a single missing read, never arbitrate two conflicting names.
+        # Rescue a single missing read only on agreement.
         single = name or other
         if single and len(single) >= 2:
             retry = label(cv2.equalizeHist(strip), 5)

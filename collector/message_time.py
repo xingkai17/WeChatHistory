@@ -4,6 +4,17 @@ import re
 import unicodedata
 from datetime import datetime, timedelta
 
+WEEK = "一二三四五六日"
+ENGLISH = dict(
+    zip(
+        ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
+        ("星期" + d for d in WEEK),
+        strict=True,
+    )
+)
+ENGLISH.update({name[:3]: value for name, value in ENGLISH.items()})
+ENGLISH.update(today="今天", yesterday="昨天")
+
 CLOCK = re.compile(
     r"(?:(今天|昨天|前天|(?:星期|周)[一二三四五六日天])|(?:(\d{4})[年./-])?(\d{1,2})[月./-](\d{1,2})日?)?"
     r"(凌晨|早上|上午|中午|下午|晚上)?(\d{1,2}):(\d{2})"
@@ -12,11 +23,25 @@ CLOCK = re.compile(
 
 def parse_label(text, now, *, live=True):
     clean = "".join(unicodedata.normalize("NFKC", text).split())
+    clean = (
+        clean.replace("\u200b", "")
+        .replace("禮拜", "星期")
+        .replace("週", "周")
+        .replace("礼拜", "星期")
+    )
+    clean = re.sub(r"^[a-zA-Z]+", lambda m: ENGLISH.get(m[0].lower(), m[0]), clean)
+    # A weekday printed next to a calendar date is a consistency check.
+    weekday = re.search(r"(?<=日)\(?(?:星期|周)([一二三四五六日天])\)?", clean)
+    if weekday:
+        clean = clean[: weekday.start()] + clean[weekday.end() :]
+    suffix = re.search(r"(?i)(am|pm)$", clean)
+    if suffix:
+        clean = clean[:-2]
     # Repair only inside a clock-shaped suffix of a centered label.
     clean = re.sub(r"[Oo０〇]", "0", clean)
     clean = re.sub(r"[Il丨]", "1", clean)
     clean = re.sub(r"(?<=\d)[∶﹕](?=\d{2}$)", ":", clean)
-    clean = clean.replace("礼拜", "星期")
+
     hit = CLOCK.fullmatch(clean)
     if not hit:
         return None
@@ -24,6 +49,10 @@ def parse_label(text, now, *, live=True):
     if not live and not year:
         return None
     hour = int(hour)
+    if suffix:
+        if period or not 1 <= hour <= 12:
+            return None
+        period = "上午" if suffix[0].lower() == "am" else "下午"
     if period:
         if hour > 12:
             return None
@@ -41,11 +70,15 @@ def parse_label(text, now, *, live=True):
             )
             when = when.replace(year=y, month=int(month), day=int(date))
         elif day and day.startswith(("周", "星期")):
-            weekday = "一二三四五六日".index(day[-1].replace("天", "日"))
-            when -= timedelta(days=(now.weekday() - weekday) % 7 or 7)
+            weekday_index = WEEK.index(day[-1].replace("天", "日"))
+            when -= timedelta(days=(now.weekday() - weekday_index) % 7 or 7)
         elif day in ("昨天", "前天"):
             when -= timedelta(days=1 if day == "昨天" else 2)
     except ValueError:
+        return None
+    if weekday and (
+        not month or when.weekday() != WEEK.index(weekday[1].replace("天", "日"))
+    ):
         return None
     if when > now or when.year < 2011:
         return None
@@ -60,12 +93,14 @@ def markers(text, height, width, *, live=True, now=None):
     lines = []
     for box in sorted(text, key=lambda b: b[1]):
         t, x, y, w, h, score = box
-        if not 7 <= h * height <= 24 or abs(x + w / 2 - 0.5) * width > 120:
+        # A standalone colon is often shorter than the adjacent digits.
+        min_height = 3 if t.strip() in (":", "：", "∶") else 7
+        if not min_height <= h * height <= 24 or abs(x + w / 2 - 0.5) * width > 140:
             continue
         for i, (part, px, py, pw, ph, conf) in enumerate(lines):
             if (
                 abs(py + ph / 2 - y - h / 2) * height <= 3
-                and -2 <= (x - px - pw) * width <= 12
+                and -2 <= (x - px - pw) * width <= 20
             ):
                 top = min(py, y)
                 lines[i] = (
@@ -87,6 +122,13 @@ def markers(text, height, width, *, live=True, now=None):
         ):
             continue
         value = parse_label(t, now, live=live) if score >= 0.3 else None
+        if value and any(
+            other_x + other_w <= x
+            and 0 <= (x - other_x - other_w) * width <= 36
+            and abs(other_y + other_h / 2 - y - h / 2) * height <= 4
+            for _, other_x, other_y, other_w, other_h, _ in lines
+        ):
+            value = None
         # An unreadable central label also ends the preceding time group.
         result.append((round((y + h) * height), value))
     return sorted(result, key=lambda pair: pair[0])

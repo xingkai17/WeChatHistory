@@ -208,6 +208,7 @@ function renderThread(c,reset) {
         const speaker=el('div','speaker');
         highlight(speaker,m.label);
         if(m.avatar_match) speaker.append(el('small','avatar-match',m.avatar_evidence?'近似头像 · '+m.avatar_evidence+' 条依据':'头像匹配'));
+        if(m.speaker_hint&&!m.manualLabel)speaker.append(el('small','avatar-match','侧栏候选 · '+m.speaker_hint+'（待核对）'));
         block.append(speaker);
       }
       block.append(bubble,timeInfo(m));

@@ -131,11 +131,26 @@ const focusDesk = (() => {
     input.maxLength = 48;
     const options = select('同群已见昵称', [
       ['', '选择同群昵称或手动输入'],
-      ...[...new Set(r.chat.messages.map((m) => m.nickname).filter(Boolean))].map((n) => [n, n]),
+      ...[...new Set(r.chat.messages.map((m) => m.nickname || m.manualLabel).filter(Boolean))].map(
+        (n) => [n, n],
+      ),
     ]);
     options.onchange = () => {
       input.value = options.value;
     };
+    const suggestion = el(
+      'p',
+      '',
+      r.m.speaker_hint
+        ? '侧栏同文候选 · ' + r.m.speaker_hint + '（请核对）'
+        : '没有可靠的侧栏昵称依据',
+    );
+    const extra = el('details');
+    extra.append(el('summary', '', '查看同群未归属短文本 · 可能含界面文字，不代表发言人'));
+    for (const t of (r.chat.extra || [])
+      .filter((t) => t.length <= 24 && !/[：:]|https?|^\d+$/i.test(t))
+      .slice(0, 40))
+      extra.append(el('p', '', t));
     const update = (name) => {
       const rest = get('members').filter((x) => x.ref !== id(r));
       if (name) rest.push({ ref: id(r), name });
@@ -149,6 +164,15 @@ const focusDesk = (() => {
     edit(
       '只标注这条消息 · ' + r.chat.name,
       el('p', '', r.text),
+      suggestion,
+      ...(r.m.speaker_hint
+        ? [
+            btn('填入候选', () => {
+              input.value = r.m.speaker_hint;
+            }),
+          ]
+        : []),
+      extra,
       options,
       input,
       btn('保存本条昵称', () =>

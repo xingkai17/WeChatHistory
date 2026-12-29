@@ -340,6 +340,84 @@ def dialog_visible(other):
     return False
 
 
+def read_times(masked, text, live):
+    """One extra pass over isolated, faint lines missed in the masked panel."""
+    height, width = masked.shape[:2]
+    now = message_time.datetime.now()
+    labels = message_time.markers(text, height, width, live=live, now=now)
+    mid = width // 2
+    if mid < 140:
+        return labels
+    gray = cv2.cvtColor(masked, cv2.COLOR_BGR2GRAY)
+    # Never crop off an unreadable date and reinterpret the remaining clock.
+    ink = gray[:, mid - 140 : mid + 140] < 222
+    edges = np.diff(np.r_[False, ink.any(axis=1), False].astype(np.int8))
+    bands = []
+    for start, stop in zip(
+        np.flatnonzero(edges == 1), np.flatnonzero(edges == -1), strict=True
+    ):
+        if not (7 <= stop - start <= 21 and 4 <= start and stop + 4 < height):
+            continue
+        if ink[start - 4 : start].any() or ink[stop : stop + 4].any():
+            continue
+        cols = np.flatnonzero(ink[start:stop].any(axis=0))
+        if (
+            cols[0] < 8
+            or cols[-1] > 271
+            or abs(cols[0] + cols[-1] - 280) > 38
+            or not 19 <= cols[-1] - cols[0] <= 232
+            or gray[start:stop, mid - 140 : mid + 140].min() < 70
+        ):
+            continue
+        if any(abs(stop - y) <= 6 and t for y, t in labels):
+            continue
+        if any(
+            abs((y + h) * height - stop) <= 5
+            and abs(x + w / 2 - 0.5) * width < 135
+            and re.search(r"[昨前周星期年月日]|[a-zA-Z]{3}", word)
+            for word, x, y, w, h, _ in text
+        ):
+            continue
+        bands.append((start, stop))
+    if not bands:
+        return labels
+    # Batch selected strips so a busy conversation still costs one OCR call.
+    strips = []
+    for start, stop in bands:
+        strip = gray[start - 4 : stop + 4, mid - 140 : mid + 140]
+        strip = cv2.normalize(strip, None, 0, 255, cv2.NORM_MINMAX)
+        strips.append(
+            cv2.copyMakeBorder(
+                strip, 0, 36 - len(strip), 0, 0, cv2.BORDER_CONSTANT, value=255
+            )
+        )
+    stacked = np.vstack(strips)
+    retry = ocr(cv2.resize(stacked, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC))
+    for i, (start, stop) in enumerate(bands):
+        hits = [
+            (t, x, (y * len(stacked) - 36 * i) / 36, w, h * len(stacked) / 36, c)
+            for t, x, y, w, h, c in retry
+            if int((y + h / 2) * len(stacked) // 36) == i
+        ]
+        if not hits or min(hit[-1] for hit in hits) < 0.5:
+            continue
+        active = np.flatnonzero(ink[start:stop].any(axis=0))
+        if (
+            min(hit[1] for hit in hits) * 280 > active[0] + 6
+            or max(hit[1] + hit[3] for hit in hits) * 280 < active[-1] - 6
+        ):
+            continue
+        found = message_time.markers(hits, 36, 280, live=live, now=now)
+        if (
+            len(found) == 1
+            and found[0][1]
+            and abs(found[0][0] - (stop - start + 4)) <= 6
+        ):
+            labels = [(y, t) for y, t in labels if t or abs(y - stop) > 5]
+            labels.append((int(stop), found[0][1]))
+    return sorted(labels, key=lambda pair: pair[0])
+
+
 def extras(image, times=None, *, live=True):
     # Remove recognized bubbles before reading cards, captions and system text.
     masked = image.copy()
@@ -347,9 +425,7 @@ def extras(image, times=None, *, live=True):
         masked[y : y + h, x : x + w] = 249
     text = ocr(cv2.resize(masked[:, 52:-50], None, fx=2, fy=2))
     if times is not None:
-        times.extend(
-            message_time.markers(text, len(image), image.shape[1] - 102, live=live)
-        )
+        times.extend(read_times(masked[:,52:-50],text,live))
     return [
         (t.strip(), c)
         for t, x, y, w, h, c in sorted(text, key=lambda row: row[2])
