@@ -77,7 +77,7 @@ function warnings() {
   }
   return results;
 }
-function initHub({ api, tap, guard, line, status, download }) {
+function initHub({ api, tap, guard, line, status, download, health }) {
   const pictureObserver = new IntersectionObserver((entries) => {
     for (const entry of entries)
       if (entry.isIntersecting) {
@@ -175,6 +175,131 @@ function initHub({ api, tap, guard, line, status, download }) {
     cross();
   }
   $('attentionKind').onchange = home;
+  function auditPanel(box, scan) {
+    const panel = el('div', 'auditPanel');
+    box.append(panel);
+    async function change(op, item) {
+      const text =
+        op === 'undoRepair'
+          ? '恢复该会话上次操作前的记录？'
+          : op === 'enrich'
+            ? '仅补全左侧片段缺失的时间或昵称，保留两边消息？'
+            : '确认右侧这 ' + item.span[4] + ' 条是重复消息？将保留左侧原文，保留右侧未重叠的消息。';
+      if (!confirm(item.title + '\n' + text)) return;
+      const { key, span, version, receipt } = item;
+      await api(op, { key, span, version, receipt });
+      await load(true);
+      await quality();
+      status(
+        op === 'undoRepair'
+          ? '已撤销并重新扫描'
+          : '已保存并重新扫描。如需撤销，请在该会话新增或修改消息前操作。',
+      );
+    }
+    line(panel, el('h3', '', '历史去重与补全'), actionButton('重新扫描', guard(quality)));
+    panel.append(
+      el(
+        'p',
+        '',
+        '扫描 ' +
+          scan.scanned +
+          ' 个会话 · ' +
+          scan.failed +
+          ' 个未读成功 · 当前净清理 ' +
+          scan.removed +
+          ' 条。候选可能相互重叠，请核对两边发言人、时间和原文。',
+      ),
+    );
+    for (const u of scan.undo)
+      line(
+        panel,
+        el('small', '', u.title + ' · ' + stamp(u.stamp, true)),
+        actionButton(
+          '撤销最近操作',
+          guard(() => change('undoRepair', u)),
+        ),
+      );
+    if (!scan.items.length) {
+      panel.append(el('p', '', '未发现符合条件的跨片段重叠。'));
+      return;
+    }
+    const filter = el('select');
+    filter.setAttribute('aria-label', '按会话筛选重复片段');
+    filter.add(new Option('全部会话 · ' + scan.items.length + ' 组', ''));
+    for (const [key, title] of new Map(scan.items.map((x) => [x.key, x.title])))
+      filter.add(new Option(title, key));
+    const list = el('div', 'auditList');
+    line(panel, filter);
+    panel.append(list);
+    filter.onchange = () => {
+      list.replaceChildren();
+      for (const item of scan.items) {
+        if (filter.value && item.key !== filter.value) continue;
+        const [a, b, i, j, n] = item.span;
+        const detail = el('details');
+        detail.append(
+          el(
+            'summary',
+            '',
+            item.title +
+              ' · ' +
+              n +
+              ' 条 · ' +
+              (item.fuzzy ? '字形近似' : '连续匹配') +
+              (item.unknown ? ' · 缺采集时间' : '') +
+              (item.reason ? ' · 仅查看' : ''),
+          ),
+        );
+        detail.ontoggle = () => {
+          if (!detail.open || detail.children.length > 1) return;
+          const grid = el('div', 'auditPairs');
+          grid.append(
+            el('b', '', '保留片段 ' + a + ' · 第 ' + (i + 1) + ' 条起'),
+            el('b', '', '对照片段 ' + b + ' · 第 ' + (j + 1) + ' 条起'),
+          );
+          for (const pair of item.pairs)
+            for (const m of pair) {
+              const cell = el('div', pair[0].text !== pair[1].text ? 'variant' : '');
+              cell.append(
+                el(
+                  'small',
+                  '',
+                  m.who +
+                    ' · ' +
+                    (m.time
+                      ? stamp(m.time, true) +
+                        ({ inferred: ' 推算', wechat: ' 微信显示', import: ' 导入' }[m.source] || '')
+                      : '消息时间未知') +
+                    (m.captured ? ' · 采集于 ' + stamp(m.captured, true) : ' · 缺采集时间'),
+                ),
+                el('div', '', m.text),
+              );
+              grid.append(cell);
+            }
+          detail.append(grid);
+          if (item.reason) detail.append(el('p', '', item.reason));
+          else {
+            const tools = line(
+              detail,
+              actionButton(
+                '确认合并',
+                guard(() => change('repair', item)),
+              ),
+            );
+            if (item.names + item.times)
+              tools.append(
+                actionButton(
+                  '仅补全 · 昵称 ' + item.names + ' / 时间 ' + item.times,
+                  guard(() => change('enrich', item)),
+                ),
+              );
+          }
+        };
+        list.append(detail);
+      }
+    };
+    filter.onchange();
+  }
   async function quality() {
     const box = $('quality');
     box.replaceChildren();
@@ -183,41 +308,47 @@ function initHub({ api, tap, guard, line, status, download }) {
     const gaps = res.ok ? (await res.json()).items.filter((x) => !x.matched) : null;
     const total = jobs.reduce((n, j) => n + j.total, 0),
       matched = jobs.reduce((n, j) => n + j.matched, 0);
+    const scan = await api('qualityScan');
     let missing = 0,
       other = 0,
       unknown = 0,
-      repeats = 0;
+      undated = 0,
+      empty = 0;
     const detail = [];
+    const byChat = new Map();
+    for (const item of scan.items) byChat.set(item.key, (byChat.get(item.key) || 0) + 1);
     for (const c of chats) {
       let u = 0,
-        t = 0,
-        d = 0;
-      const segments = new Map(),
-        seen = new Set();
+        t = 0;
       for (const m of c.messages) {
         if (c.category && m.sender === 'other') {
           other++;
           if (!m.nickname) u++;
         }
-        if (!m.message_at) t++;
-        if (!segments.has(m.segment)) segments.set(m.segment, []);
-        segments.get(m.segment).push([m.sender, m.nickname, m.body]);
-      }
-      for (const seq of segments.values()) {
-        if (seq.length < 3) continue;
-        const key = JSON.stringify(seq);
-        if (seen.has(key)) d++;
-        seen.add(key);
+        if (!m.message_at) {
+          t++;
+          if (!m.captured_at) undated++;
+        }
       }
       missing += t;
       unknown += u;
-      repeats += d;
-      if (u + t + d || c.unavailable)
+      const d = byChat.get(c.id) || 0;
+      if (!c.messages.length && !c.unavailable) empty++;
+      if (u + t + d || c.unavailable || !c.messages.length)
         detail.push([
           c,
-          c.unavailable ? '无法读取' : '未知成员消息 ' + u + ' · 缺时间 ' + t + ' · 疑似重复片段 ' + d,
+          c.unavailable
+            ? '无法读取'
+            : !c.messages.length
+              ? '暂无正文'
+              : '未知成员消息 ' + u + ' · 缺时间 ' + t + ' · 重叠候选 ' + d,
         ]);
     }
+    const alert = el('div', '');
+    alert.id = 'qualityHealth';
+    alert.setAttribute('role', 'status');
+    box.append(alert);
+    health();
     const stats = el('div', 'facts');
     box.append(stats);
     const rate = (a, b) => (b ? ((100 * a) / b).toFixed(1) + '%' : '—');
@@ -226,7 +357,10 @@ function initHub({ api, tap, guard, line, status, download }) {
       [rate(matched, total), '导入去重率'],
       [unknown, '未知群成员消息'],
       [missing, '缺消息时间'],
-      [repeats, '疑似重复片段'],
+      [undated, '两种时间均缺失'],
+      [empty, '空会话'],
+      [scan.items.length, '重叠候选组'],
+      [scan.removed, '净清理条数'],
       [gaps?.length ?? '—', '预览未匹配'],
     ])
       card(stats, n, label);
@@ -234,9 +368,11 @@ function initHub({ api, tap, guard, line, status, download }) {
       el(
         'p',
         '',
-        '去重率按导入历史中已匹配条数计算。连续三条以上整段相同仅提示。预览未匹配可能由截断或识别误差造成。',
+        '去重率按导入历史中已匹配条数计算。重叠候选按片段对统计，不等于可删除条数。预览未匹配可能由截断或识别误差造成。',
       ),
     );
+    auditPanel(box, scan);
+    box.append(el('h3', '', '按会话排查'));
     for (const [chat, text] of detail)
       line(
         box,

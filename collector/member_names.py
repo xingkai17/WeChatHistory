@@ -1,16 +1,29 @@
 """Group-local display names. Only direct OCR readings teach the lookup."""
 
+import re
 import string
+import unicodedata
+from collections import Counter
 
 _LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 
 def folded(name):
-    return (name or "").translate(_LOWER)
+    return (
+        unicodedata.normalize("NFC", name or "").replace("\u200b", "").translate(_LOWER)
+    )
 
 
 def resolve_members(messages):
     # Rebuild for each conversation. Never persist guesses as OCR evidence.
+    def fingerprint(key):
+        if key and re.fullmatch("[0-9a-f]{16}", key):
+            bits = int(key, 16)
+            if 12 <= bits.bit_count() <= 52:
+                return bits
+        return None
+
+    counts = Counter()
     known = {}
     spelling = {}
     for msg in messages:
@@ -21,7 +34,9 @@ def resolve_members(messages):
             spelling.setdefault(norm, name)
             if key:
                 known.setdefault(key, set()).add(norm)
+                counts[key] += 1
 
+    samples = {k: fingerprint(k) for k in known}
     variants = {}
     for msg in messages:
         key = msg.pop("avatar_key", None)
@@ -29,6 +44,16 @@ def resolve_members(messages):
             continue
         name = msg.get("nickname")
         candidates = known.get(key, set())
+        bits = fingerprint(key)
+        if not name and not candidates and bits is not None:
+            near = [
+                k
+                for k, v in samples.items()
+                if v is not None and (bits ^ v).bit_count() <= 2
+            ]
+            if len(near) == 1 and counts[near[0]] >= 2:
+                key = near[0]
+                candidates = known[key]
         if not name and len(candidates) == 1:
             name = spelling[next(iter(candidates))]
             msg["avatar_match"] = True

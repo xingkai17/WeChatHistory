@@ -218,7 +218,13 @@
       <div class="tools"><select id="noteChat" aria-label="同步范围"></select><button id="pickDir">选择目录</button><button id="syncNotes" class="primary">同步所选记录</button><button id="singleNote">下载 Markdown</button></div>
       <div class="vaultOptions">
         <label><input type="checkbox" id="withKnowledge">同步知识库（含双链和专题笔记）</label>
-        <label><input type="checkbox" id="autoNote">自动更新已确认范围</label>
+        <label><input type="checkbox" id="autoNote">仅在网页打开时自动更新</label>
+      </div>
+      <div class="workerBox">
+        <strong>Obsidian 后台同步</strong>
+        <p>使用上方会话范围，固定写入主目录下的 WeChatHistoryVault，包含明文、双链和专题。需要 Node.js 18+。查看服务每 30 秒检查一次，无需保持网页打开。</p>
+        <div id="vaultState" role="status"></div>
+        <div class="tools"><button id="vaultEnable">启用后台同步</button><button id="vaultNow" hidden>立即同步</button><button id="vaultDisable" hidden>停止后台同步</button></div>
       </div>
       <div id="knowledgePreview" aria-label="项目知识图谱">
         <div class="tools"><h3>项目知识图谱</h3><select id="graphProject" aria-label="预览项目"></select></div>
@@ -249,6 +255,7 @@
 </dialog>
 <script src="/account.js"></script>
 <script src="/insights.js"></script>
+<script src="/knowledge.js"></script>
 <script src="/workspace.js"></script>
 <script src="/desk.js"></script>
 <script src="/app.js"></script>

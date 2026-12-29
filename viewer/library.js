@@ -64,6 +64,9 @@ function maskPrivate(text) {
         r.status === 429
           ? '已有本地任务运行中，请稍后重试'
           : {
+              repair:'记录已变化或证据不足，请重新扫描',
+              enrich:'当前已无可补信息，请重新扫描',
+              undoRepair:'此会话已有新变动，无法安全撤销',
               profiles: '请检查账号名称是否重复。更换采集账号前请先停止采集',
               correct: '请先保存本人昵称、选择群聊并重新预览',
               undo: '只能撤销该会话最近且未发生后续变动的新批次',
@@ -583,20 +586,6 @@ function maskPrivate(text) {
     scope,
     writing = false;
   const synced = new Map();
-  function note(c, heading = true) {
-    const lines = ['# ' + c.name.replace(/[\r\n<>!\[\]]/g, ' '), '', '    WeChatHistory · ' + c.id, ''];
-    if (!heading) lines.splice(0, 2);
-    for (const m of c.messages)
-      lines.push(
-        '    ' +
-          (m.message_at ? stamp(m.message_at, true) : '时间未知') +
-          ' ' +
-          (m.sender === 'me' ? '我' : (m.nickname || '对方').replace(/[\r\n]/g, ' ')) +
-          '  ' +
-          m.body.replace(/[\r\n]+/g, '\n    '),
-      );
-    return lines.join('\n');
-  }
   tap('pickDir', async () => {
     if (!window.showDirectoryPicker) throw Error('当前浏览器不支持目录授权，可下载 Markdown');
     const dir = await window.showDirectoryPicker({ mode: 'readwrite' });
@@ -604,45 +593,6 @@ function maskPrivate(text) {
     resetScope();
     status('目标目录已选 · ' + dir.name + '/WeChatHistory');
   });
-  async function checksum(text) {
-    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-  // Derive both the preview and the exported edges from the same scoped archive.
-  function knowledgeFor(included) {
-    const ids = new Set(included.map((c) => c.id));
-    const rows = records.filter((r) => ids.has(r.chat.id)).sort((a, b) => b.time - a.time);
-    const terms = new Map();
-    for (const name of projectNames(rows)) {
-      const key = name.trim().toLowerCase();
-      if (key && !terms.has(key)) terms.set(key, name);
-    }
-    const projects = [];
-    const pending = new Set(rows.filter((r) => r.task && stateOf(r) === '待跟进'));
-    function add(name, matches) {
-      const sources = new Map(),
-        topics = new Map();
-      function group(map, key, row) {
-        if (!map.has(key)) map.set(key, []);
-        map.get(key).push(row);
-      }
-      for (const r of matches) {
-        group(sources, r.chat.id, r);
-        for (const tag of r.tags) group(topics, tag, r);
-        if (pending.has(r)) group(topics, '待跟进', r);
-      }
-      projects.push({ name, rows: matches, sources, topics });
-    }
-    add('全部线索', rows);
-    const searchable = rows.map((r) => (r.chat.name + ' ' + r.text).toLowerCase());
-    for (const [key, name] of terms) {
-      const hits = rows.filter((_, i) => searchable[i].includes(key));
-      if (hits.length) add(name, hits);
-      if (projects.length === 13) break;
-    }
-    return projects;
-  }
-
   function includedChats(id) {
     return chats.filter((c) => !c.unavailable && (!id || c.id === id));
   }
@@ -715,82 +665,6 @@ function maskPrivate(text) {
     render(true);
   }
 
-  // Generated links use controlled targets. Keep untrusted message text in indented code.
-  const plainTitle = (s) =>
-    s
-      .replace(/[^\p{L}\p{N} ·_-]/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 60) || '未命名';
-  async function knowledgeFiles(included, folderName) {
-    const files = new Map(),
-      backlinks = new Map(included.map((c) => [c.id, new Set()]));
-    const link = (id, title) => '[[WeChatHistory/' + folderName + '/' + id + '|' + plainTitle(title) + ']]';
-    const index = '知识索引',
-      home = link(index, index);
-    const contents = ['# 知识索引', '', '按关键词归类，提问和建议也可能命中，请核对原文。', ''];
-    const projects = knowledgeFor(included);
-    for (const [i, p] of projects.entries()) {
-      const key = i
-        ? '项目-' +
-          plainTitle(p.name).slice(0, 22) +
-          '-' +
-          (await checksum(p.name.toLowerCase())).slice(0, 12)
-        : '全部线索';
-      const project = link(key, p.name);
-      contents.push('- ' + project + ' · ' + p.sources.size + ' 个会话 · ' + p.rows.length + ' 条线索');
-      const lines = ['# ' + plainTitle(p.name), '', home, '', '## 专题', ''];
-      for (const [tag, rows] of p.topics) {
-        const id = key + '-' + tag,
-          topic = link(id, tag);
-        lines.push('- ' + topic + ' · ' + rows.length + ' 条');
-        const body = [
-          '# ' + plainTitle(p.name) + ' · ' + tag,
-          '',
-          home + ' / ' + project,
-          '',
-          '以下为自动分类的候选原文，按时间倒序排列。',
-          '',
-        ];
-        for (const r of rows) {
-          backlinks.get(r.chat.id).add(link(id, p.name + ' · ' + tag));
-          const time = r.time ? stamp(r.time, true) + (r.m.message_at ? '' : '（采集）') : '时间未知';
-          body.push(
-            link(r.chat.id, r.chat.name) + ' · ' + time + ' · ' + plainTitle(r.speaker),
-            '',
-            '    ' + r.text.replace(/[\r\n]+/g, '\n    '),
-            '',
-          );
-        }
-        files.set(id, body.join('\n'));
-      }
-      lines.push('', '## 来源会话', '');
-      for (const [id, rows] of p.sources) {
-        backlinks.get(id).add(project);
-        lines.push('- ' + link(id, rows[0].chat.name) + ' · ' + rows.length + ' 条');
-      }
-      files.set(key, lines.join('\n'));
-    }
-    contents.push('', '## 会话', '');
-    for (const c of included) {
-      contents.push('- ' + link(c.id, c.name));
-      files.set(
-        c.id,
-        [
-          '# ' + plainTitle(c.name),
-          '',
-          home,
-          ...backlinks.get(c.id),
-          '',
-          '## 聊天原文',
-          '',
-          note(c, false),
-        ].join('\n'),
-      );
-    }
-    files.set(index, contents.join('\n'));
-    return files;
-  }
   function resetScope() {
     scope = null;
     $('autoNote').checked = false;
@@ -877,6 +751,7 @@ function maskPrivate(text) {
     } finally {
       writing = false;
       for (const key of controls) $(key).disabled = false;
+      $('autoNote').disabled=!$('vaultDisable').hidden;
     }
   }
   $('noteChat').onchange = () => {
@@ -941,8 +816,87 @@ function maskPrivate(text) {
     }
     previewKnowledge();
   }
+  function showWorker(data) {
+    const name = chats.find((c) => c.id === data.scope)?.name;
+    $('vaultState').textContent =
+      (data.enabled ? '已启用 · ' + (data.scope ? name || '指定会话' : '全部会话') : '未启用') +
+      (data.last
+        ? ' · 最近同步 ' + stamp(data.last, true) + ' · 更新 ' + data.updated + ' / ' + data.total + ' 份'
+        : '') +
+      (data.error ? ' · ' + data.error : '');
+    $('vaultDisable').hidden = $('vaultNow').hidden = !data.enabled;
+    $('vaultEnable').textContent = data.enabled ? '更新后台范围' : '启用后台同步';
+    if (data.enabled) $('autoNote').checked = false;
+    $('autoNote').disabled = data.enabled;
+  }
+  tap('vaultEnable', async () => {
+    const scope = $('noteChat').value;
+    if (
+      !confirm(
+        '持续将' +
+          (scope ? current('noteChat').name : '全部会话（含后续新增会话）') +
+          '的明文、专题和双链写入本机 WeChatHistoryVault？关闭浏览器后仍会更新。',
+      )
+    )
+      return;
+    const projects = saved('wechat.projects', []);
+    const states = Object.fromEntries(
+      profileKeys()
+        .filter((k) => /^wechat\.task\.[a-z0-9]+-[a-z0-9]+$/.test(k))
+        .map((k) => [k, profileStore.getItem(k)])
+        .filter(([, v]) => ['已完成', '已忽略'].includes(v)),
+    );
+    showWorker(await api('vaultConfig', { enabled: true, confirm: true, scope, projects, states }));
+  });
+  tap('vaultDisable', async () => showWorker(await api('vaultConfig', { enabled: false })));
+  tap('vaultNow', async () => showWorker(await api('vaultRun')));
+  async function health() {
+    try {
+      const res = await api('health');
+      const warnings = [];
+      const labels = {
+        empty_header: '标题区空白，请打开聊天',
+        uncertain_title: '标题识别重试中',
+        locked: '锁屏或休眠',
+        unstable: '画面不稳定',
+        unavailable: '微信窗口不可读',
+        denied: '缺少权限',
+        stopped: '采集已停止',
+        unsupported: '当前系统不支持',
+      };
+      for (const [key, name] of [
+        ['window', '正文'],
+        ['notification', '通知'],
+      ]) {
+        const s = res[key];
+        if (!s) continue;
+        const msg = Date.now() / 1000 - s.updated > 60 ? '超过 60 秒未更新' : labels[s.status];
+        if (msg) warnings.push(name + ' · ' + msg);
+      }
+      const text = warnings.join('，');
+      $('openCoverage').classList.toggle('needsAttention', !!text);
+      $('openCoverage').title = text || '采集覆盖';
+      const alert = $('qualityHealth');
+      if (alert) {
+        alert.textContent =
+          text || (res.window ? '近期未检测到采集异常' : '暂无采集心跳，请检查是否已开启三路采集');
+        alert.classList.toggle('needsAttention', !!text);
+      }
+    } catch {
+      /* The viewer may be processing a local import. */
+    }
+  }
+  health();
+  setInterval(() => {
+    if (document.hidden) return;
+    health();
+    if ($('library').open && active === 'vault')
+      api('vaultStatus')
+        .then(showWorker)
+        .catch(() => {});
+  }, 15000);
   let active = '';
-  const hub = initHub({ api, tap, guard, line, status, download });
+  const hub = initHub({ api, tap, guard, line, status, download, health });
   async function show(id) {
     active = id;
     for (const button of $('libNav').children) {
@@ -975,7 +929,7 @@ function maskPrivate(text) {
       presets();
       $('privacyWords').value = saved('wechat.redactions', []).join('\n');
     }
-    if (id === 'vault') refreshVault();
+    if (id === 'vault') {refreshVault();showWorker(await api('vaultStatus'));}
   }
   for (const b of $('libNav').children) b.onclick = guard(() => show(b.dataset.pane));
   for (const [key,pane] of Object.entries({openHome:'home',quickImport:'intake',openAccounts:'accounts'})) {

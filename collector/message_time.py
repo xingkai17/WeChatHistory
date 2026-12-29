@@ -12,6 +12,11 @@ CLOCK = re.compile(
 
 def parse_label(text, now, *, live=True):
     clean = "".join(unicodedata.normalize("NFKC", text).split())
+    # Repair only inside a clock-shaped suffix of a centered label.
+    clean = re.sub(r"[Oo０〇]", "0", clean)
+    clean = re.sub(r"[Il丨]", "1", clean)
+    clean = re.sub(r"(?<=\d)[∶﹕](?=\d{2}$)", ":", clean)
+    clean = clean.replace("礼拜", "星期")
     hit = CLOCK.fullmatch(clean)
     if not hit:
         return None
@@ -50,7 +55,31 @@ def parse_label(text, now, *, live=True):
 def markers(text, height, width, *, live=True, now=None):
     now = now or datetime.now()
     result = []
-    for t, x, y, w, h, score in text:
+    # Vision can split a date and its clock. Never interpret a detached
+    # clock as today when the adjacent date was illegible.
+    lines = []
+    for box in sorted(text, key=lambda b: b[1]):
+        t, x, y, w, h, score = box
+        if not 7 <= h * height <= 24 or abs(x + w / 2 - 0.5) * width > 120:
+            continue
+        for i, (part, px, py, pw, ph, conf) in enumerate(lines):
+            if (
+                abs(py + ph / 2 - y - h / 2) * height <= 3
+                and -2 <= (x - px - pw) * width <= 12
+            ):
+                top = min(py, y)
+                lines[i] = (
+                    part + t,
+                    px,
+                    top,
+                    x + w - px,
+                    max(py + ph, y + h) - top,
+                    min(conf, score),
+                )
+                break
+        else:
+            lines.append(box)
+    for t, x, y, w, h, score in lines:
         if (
             abs(x + w / 2 - 0.5) * width > 32
             or not 7 <= h * height <= 24

@@ -6,14 +6,13 @@ import sqlite3
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import cv2
 import numpy as np
 
 from collector.member_names import folded
-
 from project_paths import DATA as ROOT
+
 BIN = ROOT / "vision"
 
 
@@ -26,15 +25,19 @@ def ocr(im):
     png = cv2.imencode(".png", im)[1].tobytes()
     if sys.platform == "win32":
         from collector.ocr_fallback import read
+
         return read(png)
     if not fast_fallback:
         return json.loads(subprocess.check_output([BIN, "ocr"], input=png))
     if time.monotonic() >= retry_vision_at:
         try:
-            return json.loads(subprocess.check_output([BIN, "ocr"], input=png, timeout=2))
+            return json.loads(
+                subprocess.check_output([BIN, "ocr"], input=png, timeout=2)
+            )
         except (subprocess.SubprocessError, ValueError):
-            retry_vision_at = time.monotonic()+300
+            retry_vision_at = time.monotonic() + 300
     from collector.ocr_fallback import read
+
     return read(png)
 
 
@@ -208,7 +211,7 @@ def merge(previous, fresh, *, confirmed=False, anchor=None):
                 raise ValueError("发言人冲突，保留独立片段")
             merged[i] = (*a[:3], a[3] or b[3], a[4] or b[4], *a[5:])
             if len(a) == len(b) == 8:
-                if a[6] == b[6] == "wechat" and a[5] != b[5]:
+                if a[5] and b[5] and a[5] != b[5] and "inferred" not in (a[6], b[6]):
                     raise ValueError("微信时间冲突，保留独立片段")
                 if b[5] and (not a[5] or (a[6] == "inferred" and b[6] == "wechat")):
                     merged[i] = (*merged[i][:5], b[5], b[6], a[7])

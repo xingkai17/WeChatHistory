@@ -159,3 +159,5 @@ if(typeof module!=='undefined' && require.main===module) {
   const entries=work.map(r=>[r.time,r.chat.id,r.me?'我':'对方',r.text.slice(0,240)]);
   process.stdout.write(JSON.stringify({skill:skillText(),entries}));
 }
+
+if(typeof module!=='undefined') module.exports.indexed = data => { indexArchive(data);return records; };

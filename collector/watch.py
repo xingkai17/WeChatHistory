@@ -6,6 +6,7 @@ import json
 import os
 import sqlite3
 import subprocess
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -26,7 +27,12 @@ from collector.history import (
     recognize,
 )
 from collector.message_time import assign
-from collector.overlap import recent_overlap
+from collector.overlap import (
+    compatible,
+    compatible_time,
+    distinct_spans,
+    recent_overlap,
+)
 from collector.speaker import identify
 
 
@@ -99,20 +105,26 @@ class Archive:
             enriched = merge(old[start : start + size], rows[:size], anchor=0)
         except ValueError:
             return rows
-        with self.db:
-            for i, (before, after) in enumerate(zip(old[start:], enriched), start + 1):
-                if before != after:
-                    self.db.execute(
-                        """UPDATE messages SET nickname=?,avatar_key=?,message_at=?,time_source=?
-                        WHERE segment=? AND seq=?""",
-                        (*after[3:7], key, i),
-                    )
+        for i, (before, after) in enumerate(zip(old[start:], enriched), start + 1):
+            if before != after:
+                self.db.execute(
+                    """UPDATE messages SET nickname=?,avatar_key=?,message_at=?,time_source=?
+                    WHERE segment=? AND seq=?""",
+                    (*after[3:7], key, i),
+                )
         old[start : start + size] = enriched
         return rows[size:]
 
     def add(self, rows, *, confirmed=False, group=False, stable_prefix=0):
         if not rows:
             return
+        # Keep read/merge/write atomic with respect to manual history repairs.
+        with self.db:
+            if not self.db.in_transaction:
+                self.db.execute("BEGIN IMMEDIATE")
+            return self._add(rows, confirmed, group, stable_prefix)
+
+    def _add(self, rows, confirmed, group, stable_prefix):
         now = int(time.time())
         defaults = (None, None, None, "unknown", now)
         rows = [tuple(r) + defaults[len(r) - 3 :] for r in rows]
@@ -131,7 +143,14 @@ class Archive:
                 for key, old in groups.items()
                 if [r[:5] for r in old[:stable_prefix]] == prefix
             ]
-            if len(candidates) == 1 and len(groups[candidates[0]]) == stable_prefix:
+            if (
+                len(candidates) == 1
+                and len(groups[candidates[0]]) == stable_prefix
+                and all(
+                    compatible(a, b, short=stable_prefix < 3)
+                    for a, b in zip(groups[candidates[0]], rows)
+                )
+            ):
                 key = candidates[0]
                 try:
                     merge(groups[key], rows[:stable_prefix], anchor=0)
@@ -177,6 +196,20 @@ class Archive:
             for key, old in groups.items():
                 if key in joined:
                     continue
+                if (
+                    key not in anchors
+                    and len(rows) == len(old)
+                    and len(rows) < 3
+                    and not all(compatible(a, b, short=True) for a, b in zip(old, rows))
+                ):
+                    continue
+                if key in anchors:
+                    shift = anchors[key]
+                    pairs = list(zip(old[max(0, shift) :], rows[max(0, -shift) :]))
+                    if len(pairs) < 3 and not all(
+                        compatible_time(a, b, short=True) for a, b in pairs
+                    ):
+                        continue
                 if old == rows:
                     return
                 try:
@@ -191,7 +224,7 @@ class Archive:
                     if any(
                         [r[:5] for r in old[i : i + len(rows)]] == [r[:5] for r in rows]
                         and all(
-                            not b[5] or not a[5] or a[5] == b[5]
+                            compatible(a, b, short=len(rows) < 3)
                             for a, b in zip(old[i:], rows)
                         )
                         for i in range(len(old) - len(rows) + 1)
@@ -201,8 +234,8 @@ class Archive:
                 if not joined and combined == old:
                     return
                 matches.append((key, combined))
-            if not matches and not group and not joined:
-                overlap = recent_overlap(groups, rows)
+            if not matches and not joined:
+                overlap = recent_overlap(groups, rows, group=group)
                 if overlap:
                     key, combined = overlap
                     if combined == groups[key]:
@@ -210,23 +243,9 @@ class Archive:
                     matches.append(overlap)
             if not matches:
                 break
-            if group and len(matches) > 1:
-                # A bridge may join disjoint spans, but never assign one visible
-                # bubble to two overlapping historical runs.
-                spans = []
-                for candidate, _ in matches:
-                    if candidate not in anchors:
-                        break
-                    start = -anchors[candidate]
-                    spans.append((start, start + len(groups[candidate])))
-                if len(spans) != len(matches) or any(
-                    a < d and c < b
-                    for i, (a, b) in enumerate(spans)
-                    for c, d in spans[i + 1 :]
-                ):
-                    if any(len(combined) == len(groups[k]) for k, combined in matches):
-                        return
-                    break
+            if len(matches) > 1 and not distinct_spans(groups, rows, matches):
+                # An extension of two competing runs has no reliable parent.
+                break
             key, rows = matches[0]
             joined.append(key)
         key = min(joined) if joined else max(groups, default=0) + 1
@@ -241,8 +260,10 @@ class Archive:
         self.export()
 
     def export(self):
-        tmp = self.directory / "mine.tmp"
-        with tmp.open("w", encoding="utf-8") as f:
+        with tempfile.NamedTemporaryFile(
+            "w", dir=self.directory, encoding="utf-8", delete=False
+        ) as f:
+            tmp = Path(f.name)
             for segment, seq, t, c in self.db.execute(
                 "SELECT segment,seq,body,confidence FROM messages WHERE sender='me' ORDER BY segment,seq"
             ):

@@ -102,16 +102,6 @@ function stampRow(r) {
 function source(r) {
   return [r.chat.name,r.speaker,stampRow(r)].join(' · ');
 }
-function taskKey(r) {
-  // Keep message bodies and names out of task keys.
-  let h=2166136261, b=5381;
-  for(let i=0;i<r.uid.length;i++) {
-    const code=r.uid.charCodeAt(i);
-    h=Math.imul(h^code,16777619);
-    b=Math.imul(b,33)^code;
-  }
-  return 'wechat.task.'+(h>>>0).toString(36)+'-'+(b>>>0).toString(36);
-}
 function stateOf(r) {
   try {return profileStore.getItem(taskKey(r))||'待跟进';}
   catch {return '待跟进';}

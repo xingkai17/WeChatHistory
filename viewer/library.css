@@ -276,3 +276,16 @@
   #vaultGraph .center {grid-row:1}
   #knowledgePreview {padding:12px}
 }
+
+#qualityHealth,.workerBox,.auditPanel {background:white;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0 16px;overflow-wrap:anywhere}
+#qualityHealth,#vaultState {font-size:13px;color:var(--green)}
+#qualityHealth.needsAttention,header #openCoverage.needsAttention {background:#fff3dc;color:#88480e}
+header #openCoverage.needsAttention::after {content:"!";font-weight:800}
+#quality .facts {grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+#quality .auditPanel h3 {margin:0 auto 0 0}
+#quality .auditList details {padding:10px 0;border-top:1px solid var(--line)}
+.auditPairs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:13px;margin:10px 0;max-height:340px;overflow:auto}
+.auditPairs>div,.auditPairs>b {padding:8px;background:#f5f9f8;border:1px solid white;white-space:pre-wrap}
+.auditPairs>div.variant {background:#fff3dc}
+.workerBox .tools {margin-bottom:0}
+#vaultEnable {color:var(--green);background:#e4f6ed}

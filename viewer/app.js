@@ -15,14 +15,6 @@ function highlight(node, text) {
   parts.forEach((part,i) => node.append(i%2 ? el('mark','',part) : part));
 }
 const match = text => text.toLowerCase().includes(query);
-const pad = n => String(n).padStart(2,'0');
-function stamp(t,full=false) {
-  const d = new Date(t*1000);
-  const day = pad(d.getMonth()+1)+'/'+pad(d.getDate());
-  const time = pad(d.getHours())+':'+pad(d.getMinutes());
-  if(full) return d.getFullYear()+'/'+day+' '+time;
-  return d.toDateString() === new Date().toDateString() ? time : day;
-}
 function avatar(c) {
   const short = Array.from(c.name.replace(/[\s【】［］]/g,'')).slice(0,2).join('');
   const chip=el('div','avatar a'+(parseInt(c.id.slice(-4),16)%6),short||'群');
@@ -32,23 +24,6 @@ function avatar(c) {
 function toggle(button,on) {
   button.classList.toggle('on',on);
   button.setAttribute('aria-pressed',String(on));
-}
-function prepareChat(c) {
-  c.name=c.title.replace(/^群聊·/,'');
-  if(!c.category) return c;
-  const names = new Map();
-  for(const m of c.messages) {
-    if(!m.nickname) continue;
-    if(!names.has(m.nickname)) names.set(m.nickname,new Set());
-    names.get(m.nickname).add(m.variant||0);
-  }
-  for(const m of c.messages) {
-    if(m.sender==='me') continue;
-    m.person=JSON.stringify([m.nickname,m.variant]);
-    m.label=m.nickname||'未知群成员';
-    if(names.get(m.nickname)?.size>1) m.label+=m.variant?' · '+m.variant:' · 头像不明';
-  }
-  return c;
 }
 function dayKey(t) {
   if (!t) return '';

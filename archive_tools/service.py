@@ -35,6 +35,23 @@ def inbox():
 def process(root, p):
     op = p["op"]
     secondary = root.parent.name == "profiles"
+    if op == "health":
+        file = root / "previews.sqlite"
+        if not file.is_file() or file.is_symlink():
+            return {}
+        with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True)) as db:
+            return {
+                k: {"status": s, "updated": t}
+                for k, s, t in db.execute("SELECT source,status,updated FROM state")
+            }
+    if op in ("qualityScan", "repair", "undoRepair", "enrich"):
+        from archive_tools import quality
+
+        return quality.inspect(root) if op == "qualityScan" else quality.repair(root, p)
+    if op in ("vaultConfig", "vaultStatus", "vaultRun"):
+        from archive_tools import vault
+
+        return vault.manage(root, p)
     if op == "profiles":
         return profiles.manage(root.parent.parent if secondary else root, p)
     if secondary and (
@@ -122,10 +139,13 @@ def process(root, p):
 def serve(handler, root, size):
     if not 0 < size <= 230 * 1024 * 1024:
         return handler.reply(413, "text/plain", b"Too large")
-    if not BUSY.acquire(False):
-        return handler.reply(429, "text/plain", b"Busy")
+    locked = False
     try:
         payload = json.loads(handler.rfile.read(size))
+        if payload["op"] not in ("health", "vaultStatus"):
+            locked = BUSY.acquire(False)
+            if not locked:
+                return handler.reply(429, "text/plain", b"Busy")
         result = process(root, payload)
         if isinstance(result, bytes):
             return handler.reply(200, "application/octet-stream", result)
@@ -148,4 +168,5 @@ def serve(handler, root, size):
     ):
         return handler.reply(400, "text/plain", b"Invalid archive")
     finally:
-        BUSY.release()
+        if locked:
+            BUSY.release()

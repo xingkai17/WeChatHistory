@@ -20,6 +20,7 @@ from collector.previews import coverage
 from project_paths import DATA as ROOT, WEB as ASSETS
 
 FILES = {
+    "/knowledge.js": ("knowledge.js", "text/javascript"),
     "/hub.js": ("hub.js", "text/javascript"),
     "/account.js": ("account.js", "text/javascript"),
     "/library.js": ("library.js", "text/javascript"),
@@ -236,4 +237,9 @@ if __name__ == "__main__":
             threading.Thread(target=analysis.run, daemon=True).start()
         if sys.platform == "darwin":
             threading.Thread(target=automatic.worker.run, args=(ROOT,), daemon=True).start()
+        from archive_tools import vault
+        vault.reader = lambda folder: (
+            analysis.annotate(snapshot(folder)) if folder == ROOT else snapshot(folder)
+        )
+        threading.Thread(target=vault.worker, args=(ROOT,), daemon=True).start()
         server.serve_forever()

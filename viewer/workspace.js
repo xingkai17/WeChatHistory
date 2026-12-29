@@ -13,16 +13,6 @@ function actionButton(title,fn){
 function chooseView(name){
   document.querySelector('[data-view="'+name+'"]').click();
 }
-function projectNames(rows){
-  const names=new Set(saved('wechat.projects',[]));
-  for(const r of rows){
-    for(const t of [r.chat.name,r.text]){
-      const match=t.match(/^(?:群聊·)?【([^】]{2,20})】|^([\p{L}\d_-]{2,12}项目)(?:组|[\s，。:：]|$)/u);
-      if(match) names.add((match[1]||match[2]).trim());
-    }
-  }
-  return names;
-}
 function rebuildProjects(){
   const select=$('projectName'), previous=select.value||saved('wechat.currentProject','');
   const names=projectNames(records);
