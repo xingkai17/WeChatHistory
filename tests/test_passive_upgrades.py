@@ -25,6 +25,17 @@ class Upgrades(unittest.TestCase):
         with self.assertRaises(ValueError):
             sidebar_edge(np.full((798, 1206, 3), 250, np.uint8))
 
+    def test_wide_header_obstruction(self):
+        frame = np.full((798, 1206, 3), 250, np.uint8)
+        frame[:, :299] = 232
+        frame[:, 299:301] = 245
+        frame[51, 301:] = 244
+        frame[51, 317:617] = 180
+        self.assertEqual(sidebar_edge(frame), 300)
+        frame[:, 461:464] = 220
+        with self.assertRaises(ValueError):
+            sidebar_edge(frame)
+
     def test_import_minutes(self):
         rows = [("other", t, 1, None, None, 961, "import", 1000) for t in "甲乙丙"]
         live = [(*r[:5], 960, "wechat", 1010) for r in rows]

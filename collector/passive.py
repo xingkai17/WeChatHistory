@@ -71,6 +71,12 @@ def sidebar_edge(frame):
     else:
         start = int(edge[-1])
     # A clipped message can intersect row 51. Check the full-height divider.
+    if start > 480:
+        # A wide bubble can reach well beyond the normal sidebar range.
+        # Prefer only a unique divider spanning header, timeline and composer.
+        divider = vertical_edge(frame)
+        if divider is not None:
+            return divider
     if 180 <= start <= 480:
         band = frame[10:-10, 180:485, 0].astype(np.int16)
         score = ((band[:, 3:] - band[:, :-3] >= 8) & (band[:, 3:] >= 245)).mean(axis=0)
