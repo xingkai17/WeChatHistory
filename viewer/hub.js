@@ -236,7 +236,7 @@ function initHub({ api, tap, guard, line, status, download, health }) {
     const list = el('div', 'auditList');
     const risk = el('select');
     risk.setAttribute('aria-label', '按重叠风险筛选');
-    for (const label of ['所有证据', '关联其他片段', '无共同显示时间', '可补全', '仅查看'])
+    for (const label of ['所有证据', '关联其他片段', '无共同显示时间', '可补全', '仅查看', '单条边界重叠', '短句尾部重复'])
       risk.add(new Option(label));
     line(panel, filter, risk);
     panel.append(list);
@@ -245,7 +245,7 @@ function initHub({ api, tap, guard, line, status, download, health }) {
       for (const item of scan.items) {
         if (filter.value && item.key !== filter.value) continue;
         if (
-          ![true, item.related, !item.timed, !item.reason && (item.times || item.names), item.reason][
+          ![true, item.related, !item.timed, !item.reason && (item.times || item.names), item.reason, item.span[4] === 1, item.reason.startsWith('短句尾部重复')][
             risk.selectedIndex
           ]
         )
@@ -260,7 +260,7 @@ function initHub({ api, tap, guard, line, status, download, health }) {
               ' · ' +
               n +
               ' 条 · ' +
-              (item.fuzzy ? '字形近似' : '连续匹配') +
+              (n === 1 ? '单条边界重叠' : item.reason.startsWith('短句尾部重复') ? '短句尾部重复' : item.fuzzy ? '字形近似' : '连续匹配') +
               (item.related ? ' · 关联 ' + item.related + ' 组' : '') +
               (item.timed ? ' · 微信时间匹配' : ' · 时间待核') +
               (item.unknown ? ' · 缺采集时间' : '') +

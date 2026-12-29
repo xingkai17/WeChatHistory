@@ -96,6 +96,7 @@ async function aiDraft() {
 }
 
 function stampRow(r) {
+  if (timeHint(r.m)) return timeHint(r.m)+(r.m.message_at?' '+stamp(r.time,true):'');
   if(!r.time) return '时间未知';
   return (r.m.message_at?(r.m.time_source==='inferred'?'推算 ':''):'采集 ')+stamp(r.time,true);
 }
@@ -420,6 +421,7 @@ async function analyze(task) {
 
 function refreshDesk() {
   indexArchive(chats);
+  if(typeof focusDesk !== 'undefined') focusDesk.applyLabels();
   inferClosures();rebuildProjects();
   updateBadge();
   const menu=$('contact'), previous=menu.value;
@@ -623,7 +625,7 @@ function renderCoverage(){
   for(const r of rows.slice(0,limit)){
     const card=el('article'), head=el('div','meta');
     const channels=[r.sidebar?'会话列表':'',r.notification?'微信通知':''].filter(Boolean).join(' + ');
-    head.append(el('b','',r.name),el('small','',channels+' · '+stamp(r.first_seen,true)),el('small','',r.matched?'已匹配原文':'待补全'));
+    head.append(el('b','',r.name),el('small','',channels+' · '+stamp(r.first_seen,true)),el('small','',r.outgoing?'已匹配本人正文':r.matched?'已匹配原文':r.suggested_chat?'截断标题 · 待核对':'待补全'));
     if(r.unread) head.append(el('b','',/^\d/.test(r.unread)?r.unread+' 条未读':r.unread));
     card.append(head,el('div','excerpt',r.body));
     if(r.chat && chats.some(c=>c.id===r.chat)){

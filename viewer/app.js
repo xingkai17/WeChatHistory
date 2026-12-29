@@ -34,9 +34,16 @@ function clock(t, seconds=false) {
   const d=new Date(t*1000);
   return pad(d.getHours())+':'+pad(d.getMinutes())+(seconds?':'+pad(d.getSeconds()):'');
 }
+function timeHint(m) {
+  if (m.sidebar_time) return '侧栏时间推算';
+  if (m.overlap_time) return '跨片段推算';
+  if (m.message_at || !m.time_bounds) return '';
+  const [a,b]=m.time_bounds;
+  return [a?'不早于 '+stamp(a,true):'',b?'不晚于 '+stamp(b,true):''].filter(Boolean).join(' · ');
+}
 function timeInfo(m) {
   const label=m.time_source==='import'?'文件导入':m.time_source==='wechat'?'微信显示':m.bracketed?'同片段前后时间推算':m.time_source==='inferred'?'推算':'未知';
-  const message=m.message_at?label+' '+clock(m.message_at):'消息时间未知';
+  const message=m.message_at?(timeHint(m)||label)+' '+clock(m.message_at):timeHint(m)||'消息时间未知';
   const capture=m.captured_at?'采集于 '+dayKey(m.captured_at)+' '+clock(m.captured_at,true):'采集时间未知';
   const info=el('div','time-info',message);
   if(m.captured_at) info.append(el('span','captured',' · '+capture));

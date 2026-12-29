@@ -30,12 +30,24 @@ const assert = require('node:assert/strict');
       messages: [message(i ? '市集改为周六，因为下雨，影响布展' : '市集决定周五开场', i)],
     }));
     data[0].messages.push(message('市集请你明天跟进下布展', 2));
+    data[1].messages.push({
+      ...message('稍后确认', 3),
+      nickname: null,
+      message_at: null,
+      time_source: 'unknown',
+      time_bounds: [now - 600, null],
+    });
     await page.route('**/api/history', (r) => r.fulfill({ json: data }));
     await page.route('**/api/coverage', (r) =>
       r.fulfill({
         json: {
           state: {},
-          items: [{ name: '一组', body: '预览示例', first_seen: now, matched: false }],
+          items: [now, now - 120].map((first_seen) => ({
+            name: '一组',
+            body: '预览示例',
+            first_seen,
+            matched: false,
+          })),
         },
       }),
     );
@@ -52,7 +64,26 @@ const assert = require('node:assert/strict');
       .first()
       .waitFor();
     assert.match(await content(), /最近正文采集于/);
-    await click('#focusResults', '纠错');
+    assert.match(await content(), /2 次观察 → 1 组同文/);
+    const mode = page.getByLabel('核对类型');
+    await mode.selectOption('unknown');
+    assert.match(await content(), /不早于/);
+    await click('#focusResults', '标注群成员');
+    await fill('本条群昵称', '手动示例');
+    await click('#focusEditor', '保存本条昵称');
+    await mode.selectOption('manual');
+    assert.match(await content(), /手动示例 · 人工标注/);
+    await click('#focusResults', '修改标注');
+    await click('#focusEditor', '撤销本条标注');
+    await mode.selectOption('unknown');
+    assert.match(await content(), /未知群成员 1/);
+    await mode.selectOption('all');
+    await page
+      .locator('#focusResults article')
+      .filter({ hasText: '市集请你' })
+      .first()
+      .getByText('纠错', { exact: true })
+      .click();
     await fill('正确昵称', '小河');
     await click('#focusEditor', '保存昵称纠错');
     assert.match(await content(), /小禾 → 小河/);

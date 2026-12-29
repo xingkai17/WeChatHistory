@@ -58,5 +58,11 @@ def identify(image, y, x):
     if name and other and folded(name) != folded(other):
         return None, None
     if not name or not other:
+        # Rescue a single missing read, never arbitrate two conflicting names.
+        single = name or other
+        if single and len(single) >= 2:
+            retry = label(cv2.equalizeHist(strip), 5)
+            if retry and folded(single) == folded(retry):
+                return single, fingerprint
         return None, fingerprint
     return name, fingerprint

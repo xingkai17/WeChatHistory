@@ -9,7 +9,7 @@ from contextlib import closing
 
 from archive_tools import review
 from collector.history import message_key
-from collector.overlap import compatible, variant
+from collector.overlap import boundary_match, compatible, variant
 from collector.watch import Archive
 
 FIELDS = "segment,seq,sender,body,confidence,nickname,avatar_key,message_at,time_source,captured_at"
@@ -55,6 +55,15 @@ def candidates(rows, group):
                 if right > left:
                     counts[right] += 1
         for right in sorted(counts):
+            if counts[right] == 1:
+                a, b = groups[left], groups[right]
+                if boundary_match(a, b, group=group):
+                    i, j = len(a) - 1, 0
+                elif boundary_match(b, a, group=group):
+                    i, j = 0, len(b) - 1
+                else:
+                    continue
+                yield (left, right, i, j, 1), [(a[i], b[j])], "", False
             if counts[right] >= 2:
                 yield from compare(groups, keys, left, right, group)
 
@@ -75,10 +84,34 @@ def compare(groups, keys, left, right, group):
             pos += 1
             fuzzy = True
         span = keys[left][i : i + n]
-        if n < 2 or len(set(span)) < 2 or (n < 3 and sum(len(t) for _, t in span) < 20):
+        short = n == 2 and sum(len(t) for _, t in span) < 20
+        if n < 2 or len(set(span)) < 2:
             continue
         pairs = list(zip(a[i : i + n], b[j : j + n]))
         if not all(compatible(l, r) for l, r in pairs):
+            continue
+        if short:
+            # Short replies may genuinely recur. Only surface an exact view
+            # repeated at the tail, never offer an automatic or manual merge.
+            if (
+                not group
+                and not fuzzy
+                and len(b) == 2
+                and i + n == len(a)
+                and {x[0] for x, _ in pairs} == {"me", "other"}
+                and all(
+                    x[:2] == y[:2] and "import" not in (x[6], y[6]) for x, y in pairs
+                )
+                and a[-1][7]
+                and b[-1][7]
+                and abs(a[-1][7] - b[-1][7]) <= 1800
+            ):
+                yield (
+                    (left, right, i, j, n),
+                    pairs,
+                    "短句尾部重复，可能是再次发送，仅供核对",
+                    False,
+                )
             continue
         reason = ""
         if any(m[6] == "import" for m in a + b):

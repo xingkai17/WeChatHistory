@@ -96,6 +96,11 @@ const focusDesk = (() => {
     const n = card(parent, [label, source(r)].filter(Boolean).join(' · '), r.text, !!label);
     annotate(n, r.chat, r.m);
     evidence(n, r);
+    if (r.chat.category && !r.me && !r.m.nickname)
+      line(
+        n,
+        btn(r.m.manualLabel ? '修改标注' : '标注群成员', () => labelMember(r)),
+      );
     line(
       n,
       btn('记为经验', () => editNote(r)),
@@ -110,6 +115,47 @@ const focusDesk = (() => {
       btn('关闭编辑', () => editor.replaceChildren()),
     );
     editor.scrollIntoView({ block: 'nearest' });
+  }
+  function applyLabels() {
+    const labels = new Map(get('members').map((x) => [x.ref, x.name]));
+    for (const r of records) {
+      if (!r.chat.category || r.me || r.m.nickname) continue;
+      const name = labels.get(id(r));
+      r.m.manualLabel = name || '';
+      r.speaker = r.m.label = name ? name + ' · 人工标注' : '未知群成员';
+      r.m.person = JSON.stringify([null, name || null]);
+    }
+  }
+  function labelMember(r) {
+    const input = field('本条群昵称', r.m.manualLabel || '');
+    input.maxLength = 48;
+    const options = select('同群已见昵称', [
+      ['', '选择同群昵称或手动输入'],
+      ...[...new Set(r.chat.messages.map((m) => m.nickname).filter(Boolean))].map((n) => [n, n]),
+    ]);
+    options.onchange = () => {
+      input.value = options.value;
+    };
+    const update = (name) => {
+      const rest = get('members').filter((x) => x.ref !== id(r));
+      if (name) rest.push({ ref: id(r), name });
+      if (save('members', rest)) {
+        applyLabels();
+        render(false);
+        open(0);
+        say('仅更新本条的本机显示，不改变原始档案。');
+      }
+    };
+    edit(
+      '只标注这条消息 · ' + r.chat.name,
+      el('p', '', r.text),
+      options,
+      input,
+      btn('保存本条昵称', () =>
+        input.value.trim() ? update(input.value.trim()) : say('请输入群昵称'),
+      ),
+      ...(r.m.manualLabel ? [btn('撤销本条标注', () => update(''))] : []),
+    );
   }
   function references(c, m) {
     if (m.time_source === 'import') return [];
@@ -156,49 +202,118 @@ const focusDesk = (() => {
     const token = generation;
     const q = field('查会话、原文或昵称'),
       s = scope();
-    tools.append(s, q);
+    const mode = select('核对类型', [
+      ['all', '全部记录'],
+      ['unknown', '未知群成员'],
+      ['manual', '已标注成员'],
+      ['time', '缺少消息时间'],
+      ['hint', '时间补全依据'],
+      ['preview', '仅看待补全预览'],
+    ]);
+    tools.append(
+      s,
+      q,
+      mode,
+      btn('跨片段去重', () => document.querySelector('[data-pane=quality]').click()),
+    );
     let previews = null;
     function draw() {
       box.replaceChildren();
-      if (previews === null) count('正在核对预览…');
-      else if (!previews) count('预览读取失败，可重新打开此页重试');
-      else {
-        const groups = new Map();
-        for (const p of previews) {
-          if (
-            p.matched ||
-            !has(p.name + ' ' + p.body, q.value) ||
-            (s.value && title(s.value) !== p.name)
-          )
-            continue;
-          if (!groups.has(p.name)) groups.set(p.name, []);
-          groups.get(p.name).push(p);
-        }
-        count('待补全预览 · ' + groups.size + ' 个会话名称');
-        page([...groups], ([name, items]) => {
-          const cs = chats.filter((c) => c.name === name);
-          const last =
-            cs.length === 1
-              ? cs[0].messages.reduce(
-                  (t, m) => (m.time_source === 'import' ? t : Math.max(t, m.captured_at || 0)),
-                  0,
-                )
-              : 0;
-          const n = card(
-            box,
-            name + ' · ' + items.length + ' 条待核对',
-            cs.length > 1
-              ? '同名会话，无法确定归属'
-              : last
-                ? '最近正文采集于 ' + stamp(last, true)
-                : '没有可核对的正文采集时间',
+      const subset = chats.filter((c) => !s.value || s.value === c.id);
+      const messages = subset.flatMap((c) => c.messages);
+      const unknown = subset
+        .filter((c) => c.category)
+        .flatMap((c) => c.messages)
+        .filter((m) => m.sender === 'other' && !m.nickname && !m.manualLabel);
+      count(
+        '新增时间推算 ' +
+          messages.filter((m) => m.sidebar_time || m.overlap_time).length +
+          ' · 仅有时间范围 ' +
+          messages.filter((m) => !m.message_at && m.time_bounds).length +
+          ' · 未知群成员 ' +
+          unknown.length,
+      );
+      if (['all', 'preview'].includes(mode.value)) {
+        if (previews === null) count('正在核对预览…');
+        else if (!previews) count('预览读取失败，可重新打开此页重试');
+        else {
+          const groups = new Map();
+          let total = 0,
+            distinct = 0;
+          for (const p of previews) {
+            const target = p.chat || p.suggested_chat;
+            if (
+              p.matched ||
+              !has(p.name + ' ' + p.body + ' ' + (target ? title(target) : ''), q.value) ||
+              (s.value && (target ? target !== s.value : title(s.value) !== p.name))
+            )
+              continue;
+            total++;
+            if (!groups.has(p.name)) groups.set(p.name, new Map());
+            const items = groups.get(p.name);
+            const body = p.body.trim().replace(/\s+/gu, ' ');
+            if (!items.has(body)) {
+              items.set(body, []);
+              distinct++;
+            }
+            items.get(body).push(p);
+          }
+          count(
+            '待补全预览 · ' +
+              groups.size +
+              ' 个会话名称 · ' +
+              total +
+              ' 次观察 → ' +
+              distinct +
+              ' 组同文，展开查看每次记录',
           );
-          const d = el('details');
-          d.append(el('summary', '', '查看预览 · 可手动打开微信或分享补齐'));
-          for (const p of items) d.append(el('p', '', stamp(p.first_seen, true) + ' · ' + p.body));
-          n.append(d);
-        });
+          page([...groups], ([name, items]) => {
+            const first = items.values().next().value[0];
+            const cs = chats.filter((c) => (first.chat ? c.id === first.chat : c.name === name));
+            const last =
+              cs.length === 1
+                ? cs[0].messages.reduce(
+                    (t, m) => (m.time_source === 'import' ? t : Math.max(t, m.captured_at || 0)),
+                    0,
+                  )
+                : 0;
+            const n = card(
+              box,
+              name + ' · ' + items.size + ' 组待核对',
+              first.suggested_chat
+                ? '截断标题，可能是「' + title(first.suggested_chat) + '」 · 未计为匹配'
+                : cs.length > 1
+                  ? '同名会话，无法确定归属'
+                  : last
+                    ? '最近正文采集于 ' + stamp(last, true)
+                    : '没有可核对的正文采集时间',
+            );
+            const d = el('details');
+            d.append(el('summary', '', '查看预览 · 可手动打开微信或分享补齐'));
+            for (const [text, events] of items) {
+              const e = el('details');
+              e.append(el('summary', '', events.length + ' 次 · ' + text));
+              for (const event of events)
+                e.append(
+                  el(
+                    'p',
+                    '',
+                    stamp(event.first_seen, true) +
+                      ' · ' +
+                      [event.sidebar ? '侧栏' : '', event.notification ? '通知' : '']
+                        .filter(Boolean)
+                        .join(' + ') +
+                      ' · ' +
+                      event.body,
+                  ),
+                );
+              d.append(e);
+            }
+            n.append(d);
+          });
+        }
       }
+      if (mode.value === 'preview') return;
       const rules = fixes.filter(
         (f) => (!s.value || f.chat === s.value) && has(title(f.chat) + f.from + f.to, q.value),
       );
@@ -221,14 +336,23 @@ const focusDesk = (() => {
         .filter(
           (r) =>
             r.m.time_source !== 'import' &&
+            (mode.value === 'all' ||
+              (mode.value === 'unknown' &&
+                r.chat.category &&
+                !r.me &&
+                !r.m.nickname &&
+                !r.m.manualLabel) ||
+              (mode.value === 'manual' && r.m.manualLabel) ||
+              (mode.value === 'time' && !r.m.message_at) ||
+              (mode.value === 'hint' && timeHint(r.m))) &&
             (!s.value || r.chat.id === s.value) &&
             topicMatch(r, q.value),
         )
         .sort((a, b) => (b.m.captured_at || 0) - (a.m.captured_at || 0));
-      count('可核对正文 · ' + rows.length + ' 条');
+      count('可核对正文 · ' + rows.length + ' 条（上方统计含纯链接，正文列表不含纯链接）');
       page(rows, (r) => row(r));
     }
-    q.oninput = s.onchange = draw;
+    q.oninput = s.onchange = mode.onchange = draw;
     draw();
     await readCoverage();
     if (token !== generation) return;
@@ -634,5 +758,5 @@ const focusDesk = (() => {
       open();
     else say('档案已更新，重新点击当前栏目可刷新结果。');
   });
-  return { open, annotate };
+  return { open, annotate, applyLabels };
 })();

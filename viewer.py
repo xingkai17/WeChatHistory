@@ -11,7 +11,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from archive_tools import automatic, imports, service, profiles
+from archive_tools import automatic, imports, service, profiles, evidence
 from analysis.analyst import Analyst
 from analysis import providers, codex_cli
 from analysis.local_model import infer
@@ -218,6 +218,11 @@ class Viewer(BaseHTTPRequestHandler):
                 result = engine.info
             else:
                 result = engine.annotate(snapshot(folder))
+                try:
+                    items = coverage(folder, result)["items"]
+                except sqlite3.Error:
+                    items = []
+                evidence.enrich(result, items)
                 with reader(folder / "conversations.sqlite") as db:
                     link_images(db, result)
             data = json.dumps(result, ensure_ascii=False).encode()

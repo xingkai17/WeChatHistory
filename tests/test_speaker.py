@@ -9,8 +9,8 @@ import numpy as np
 from collector.history import merge
 from collector.passive import store
 from collector.speaker import identify
-from viewer import snapshot
 from collector.watch import Archive, Pages
+from viewer import snapshot
 
 
 class SpeakerTests(unittest.TestCase):
@@ -31,8 +31,15 @@ class SpeakerTests(unittest.TestCase):
             self.assertEqual(name, "小雨")
             self.assertTrue(key)
             self.assertEqual(identify(self.image, 10, 60), (None, None))
-        with patch("collector.speaker.ocr", side_effect=[self.hit, []]):
+        with patch("collector.speaker.ocr", side_effect=[self.hit, [], []]):
             self.assertEqual(identify(self.image, 45, 60), (None, key))
+
+    def test_rescue_needs_agreement(self):
+        with patch("collector.speaker.ocr", side_effect=[[], self.hit, self.hit]):
+            self.assertEqual(identify(self.image, 45, 60)[0], "小雨")
+        conflict = [("小雪", *self.hit[0][1:])]
+        with patch("collector.speaker.ocr", side_effect=[self.hit, [], conflict]):
+            self.assertIsNone(identify(self.image, 45, 60)[0])
 
     def test_ascii_case_only(self):
         def hit(name):

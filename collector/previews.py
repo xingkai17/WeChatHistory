@@ -145,6 +145,24 @@ def matches(row,chat):
     return len(candidates)==1
 
 
+def outgoing(row, chat):
+    """A sidebar without unread badges can also show our own last text."""
+    text = norm(row['body'])
+    if (chat['category'] or not row['sidebar'] or row['notification']
+            or row['unread'] or clipped(text) or len(text) < 8
+            or re.fullmatch(r'\[.*\]', text)):
+        return None
+    hits = [m for m in chat['messages']
+            if m.get('captured_at') and abs(m['captured_at'] - row['first_seen']) <= 600
+            and norm(m['body']) == text]
+    if len(hits) != 1:
+        return None
+    m = hits[0]
+    if m['sender'] == 'me' and m.get('time_source') != 'import':
+        return m
+    return None
+
+
 def coverage(root,chats):
     path=root/'previews.sqlite'
     if not path.is_file(): return {'items':[],'state':{}}
@@ -158,7 +176,15 @@ def coverage(root,chats):
     for row in rows:
         candidates=by_name.get(norm(row['name']),[])
         row['matched']=False
-        if not clipped(row['name']) and len(candidates)==1:
+        if clipped(row['name']):
+            prefix = norm(row['name']).removesuffix('...').rstrip('.')
+            if len(prefix) >= 4 and '..' not in prefix:
+                possible = [c for name, group in by_name.items() if name.startswith(prefix) for c in group]
+                if len(possible) == 1:
+                    row['suggested_chat'] = possible[0]['id']
+        elif len(candidates)==1:
             row['chat']=candidates[0]['id']
             row['matched']=matches(row,candidates[0])
+            if not row['matched'] and outgoing(row,candidates[0]):
+                row.update(matched=True, outgoing=True)
     return {'items':rows,'state':state}

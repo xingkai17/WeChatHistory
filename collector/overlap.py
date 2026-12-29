@@ -176,6 +176,12 @@ def recent_overlap(groups, fresh, *, group=False):
     for key, old in groups.items():
         if len(old) < 2:
             continue
+        for left, right in ((old, fresh), (fresh, old)):
+            if boundary_match(left, right, group=group):
+                if found is not None:
+                    return None
+                common = min((left[-1], right[0]), key=lambda r: r[7])
+                found = key, left[:-1] + [common] + right[1:]
         # The first and last overlapping bubbles must both match exactly.
         for shift in range(2 - len(fresh), len(old) - 1):
             if shift >= 0:
@@ -189,3 +195,31 @@ def recent_overlap(groups, fresh, *, group=False):
                     return None
                 found = key, result
     return found
+
+
+def boundary_match(a, b, *, group=False):
+    """Strict tail/head anchor for two views with just one shared bubble."""
+    if min(len(a), len(b)) < 2:
+        return False
+    x, y = a[-1], b[0]
+    if (
+        x[:2] != y[:2]
+        or len(re.findall(r"\w", x[1])) < 32
+        or x[6] != "wechat"
+        or y[6] != "wechat"
+        or not x[5]
+        or x[5] != y[5]
+        or not x[7]
+        or not y[7]
+        or abs(x[7] - y[7]) > 300
+        or not compatible(x, y, group=group)
+        or (group and x[0] == "other" and not (x[3] and y[3] and x[4] and y[4]))
+    ):
+        return False
+    if any(r[6] == "import" for r in a + b):
+        return False
+    if any(r[:2] == x[:2] for r in a[:-1] + b[1:]):
+        return False
+    return not any(r[5] and r[5] > x[5] for r in a[:-1]) and not any(
+        r[5] and r[5] < x[5] for r in b[1:]
+    )
