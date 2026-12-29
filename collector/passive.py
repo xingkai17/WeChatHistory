@@ -22,6 +22,29 @@ from collector.history import ROOT, BlankFrame, allowed, boxes, capture, ocr
 from collector.watch import Archive, Pages
 
 
+def vertical_edge(frame):
+    # Require one continuous divider crossing the header, timeline and composer.
+    # A floating card or a second plausible sidebar must not shift the OCR crop.
+    limit = min(480, frame.shape[1] - 450)
+    if limit < 180 or len(frame) < 300:
+        raise ValueError("unknown header")
+    band = frame[:, 178 : limit + 2, 0].astype(np.int16)
+    bright = (band[:, 3:] >= 245) & (band[:, 3:] - band[:, :-3] >= 8)
+    strength = bright[55:-10].mean(axis=0)
+    strong = np.flatnonzero(strength >= 0.75)
+    if not len(strong):
+        return None
+    if np.ptp(strong) > 3:
+        raise ValueError("unknown header")
+    pos = int(np.flatnonzero(strength == strength.max())[-1])
+    if strength[pos] < 0.90 or any(
+        part[:, pos].mean() < 0.70
+        for part in (bright[10:45], bright[55:-100], bright[-100:-10])
+    ):
+        raise ValueError("unknown header")
+    return 180 + pos
+
+
 def sidebar_edge(frame):
     # Locate the sidebar boundary from the flat line under the chat header.
     line = frame[51, :, 0]
@@ -39,6 +62,9 @@ def sidebar_edge(frame):
             and np.median(frame[52, a + 1 : a + 220, 0]) >= int(line[a + 1]) + 3
             and np.ptp(frame[52, a + 1 : a + 220, 0]) <= 2
         ]
+        divider=vertical_edge(frame)
+        if divider is not None:
+            return divider
         if len(candidates) != 1:
             raise ValueError("unknown header")
         start = candidates[0]
@@ -453,6 +479,8 @@ class Observer:
             pass
         if self.save_page(name, members, marker, image, contact):
             self.last = image
+            return True
+        return False
 
     def save_page(self, name, members, marker, image, contact=None, *, live=True):
         times = []

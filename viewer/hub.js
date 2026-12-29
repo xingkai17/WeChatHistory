@@ -185,7 +185,12 @@ function initHub({ api, tap, guard, line, status, download, health }) {
           : op === 'enrich'
             ? '仅补全左侧片段缺失的时间或昵称，保留两边消息？'
             : '确认右侧这 ' + item.span[4] + ' 条是重复消息？将保留左侧原文，保留右侧未重叠的消息。';
-      if (!confirm(item.title + '\n' + text)) return;
+      const caution =
+        op === 'undoRepair'
+          ? ''
+          : (item.timed ? '' : '没有双方一致的微信显示时间。') +
+            (item.related ? '本次会影响另外 ' + item.related + ' 组候选，请先核对。' : '');
+      if (!confirm(item.title + '\n' + caution + text)) return;
       const { key, span, version, receipt } = item;
       await api(op, { key, span, version, receipt });
       await load(true);
@@ -229,12 +234,22 @@ function initHub({ api, tap, guard, line, status, download, health }) {
     for (const [key, title] of new Map(scan.items.map((x) => [x.key, x.title])))
       filter.add(new Option(title, key));
     const list = el('div', 'auditList');
-    line(panel, filter);
+    const risk = el('select');
+    risk.setAttribute('aria-label', '按重叠风险筛选');
+    for (const label of ['所有证据', '关联其他片段', '无共同显示时间', '可补全', '仅查看'])
+      risk.add(new Option(label));
+    line(panel, filter, risk);
     panel.append(list);
     filter.onchange = () => {
       list.replaceChildren();
       for (const item of scan.items) {
         if (filter.value && item.key !== filter.value) continue;
+        if (
+          ![true, item.related, !item.timed, !item.reason && (item.times || item.names), item.reason][
+            risk.selectedIndex
+          ]
+        )
+          continue;
         const [a, b, i, j, n] = item.span;
         const detail = el('details');
         detail.append(
@@ -246,6 +261,8 @@ function initHub({ api, tap, guard, line, status, download, health }) {
               n +
               ' 条 · ' +
               (item.fuzzy ? '字形近似' : '连续匹配') +
+              (item.related ? ' · 关联 ' + item.related + ' 组' : '') +
+              (item.timed ? ' · 微信时间匹配' : ' · 时间待核') +
               (item.unknown ? ' · 缺采集时间' : '') +
               (item.reason ? ' · 仅查看' : ''),
           ),
@@ -298,6 +315,7 @@ function initHub({ api, tap, guard, line, status, download, health }) {
         list.append(detail);
       }
     };
+    risk.onchange = filter.onchange;
     filter.onchange();
   }
   async function quality() {
@@ -356,10 +374,18 @@ function initHub({ api, tap, guard, line, status, download, health }) {
       [rate(other - unknown, other), '群发言人识别率'],
       [rate(matched, total), '导入去重率'],
       [unknown, '未知群成员消息'],
+      [
+        chats.reduce((n, c) => n + c.messages.filter((m) => m.time_source === 'inferred').length, 0),
+        '推算时间',
+      ],
+      [chats.reduce((n, c) => n + c.messages.filter((m) => m.avatar_match).length, 0), '头像辅助补全'],
       [missing, '缺消息时间'],
       [undated, '两种时间均缺失'],
       [empty, '空会话'],
       [scan.items.length, '重叠候选组'],
+      [scan.overlaps.distinct, '可复核对照消息（去交叉）'],
+      [scan.overlaps.shared, '被多组引用的对照消息'],
+      [scan.overlaps.unverified, '可复核组中无共同显示时间'],
       [scan.removed, '净清理条数'],
       [gaps?.length ?? '—', '预览未匹配'],
     ])

@@ -16,6 +16,7 @@ from analysis.analyst import Analyst
 from analysis import providers, codex_cli
 from analysis.local_model import infer
 from collector.member_names import resolve_members
+from collector.message_time import bracket_times
 from collector.previews import coverage
 from project_paths import DATA as ROOT, WEB as ASSETS
 
@@ -99,6 +100,7 @@ def snapshot(root):
                 ]
                 # Only expose per-chat ordinals, not persistent avatar fingerprints.
                 resolve_members(chat["messages"])
+                bracket_times(chat["messages"])
                 chat["extra"] = [
                     row[0]
                     for row in db.execute(

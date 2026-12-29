@@ -99,16 +99,16 @@
       <input type="search" id="coverageQuery" placeholder="搜索会话或预览" aria-label="搜索会话或预览">
     </div>
     <div class="tools" id="knowledge">
-      <select id="kind" aria-label="知识类别"></select><select id="order" aria-label="知识排序"><option>相关优先</option><option>时间正序</option></select><input type="search" id="question" placeholder="例如，之前支付失败是怎么解决的？" aria-label="搜索或提问" maxlength="300">
+      <select id="askProject" aria-label="问答项目"></select><select id="kind" aria-label="知识类别"></select><select id="order" aria-label="知识排序"><option>相关优先</option><option>时间正序</option></select><input type="search" id="question" placeholder="例如，之前支付失败是怎么解决的？" aria-label="搜索或提问" maxlength="300">
       <button id="ask">本地 AI 问答</button>
     </div>
     <div class="tools" id="projects" hidden>
       <select id="projectName" aria-label="选择项目"></select>
       <select id="projectType" aria-label="时间线类别"><option>全部记录</option><option>决策与背景</option><option>变更记录</option><option>产品需求</option><option>技术方案</option><option>业务规则</option><option>问题与解决</option><option>待跟进</option></select>
       <input id="projectTerm" maxlength="40" placeholder="输入项目关键词，跨会话追踪" aria-label="项目关键词">
-      <button id="addProject">追踪项目</button><button id="removeProject">取消追踪</button>
+      <button id="askCurrent">问这个项目</button><button id="addProject">追踪项目</button><button id="removeProject">取消追踪</button>
     </div>
-    <div class="tools" id="tasks" hidden><select id="state" aria-label="任务状态"><option>待跟进</option><option>到期提醒</option><option>已设提醒</option><option>我的承诺</option><option>疑似已解决</option><option>已完成</option><option>已忽略</option></select><button id="notify" aria-pressed="false">开启桌面通知</button><small id="notifyHint" role="status">页面打开时可用，仅显示数量</small></div>
+    <div class="tools" id="tasks" hidden><select id="state" aria-label="任务状态"><option>待跟进</option><option>优先处理</option><option>今日提醒</option><option>到期提醒</option><option>已设提醒</option><option>我的承诺</option><option>疑似已解决</option><option>已完成</option><option>已忽略</option></select><button id="notify" aria-pressed="false">开启桌面通知</button><small id="notifyHint" role="status">页面打开时可用，仅显示数量</small></div>
     <div class="tools" id="reports" hidden><select id="period" aria-label="报告类型"><option>日报</option><option>周报</option><option>时间未知</option></select><input id="reportDay" type="date" aria-label="报告日期"><button id="digest">AI 总结</button><button id="copyReport">复制报告</button></div>
     <div class="tools" id="contacts" hidden><select id="contact" aria-label="联系人"></select><button id="linkPerson">关联档案</button><button id="contactAI">AI 分析</button></div>
     <div id="links" hidden>
@@ -119,6 +119,7 @@
     </div>
     <p id="explain"></p>
     <pre id="answer" role="status" hidden></pre>
+    <div id="evidence" class="tools" hidden></div>
     <div id="records"></div>
     <button id="more" hidden>查看更多</button>
     <p class="method">只读本地采集片段。规则提取和模型归纳可能有误，请核对原文。任务详情、项目关键词、采纳统计与联系人关联仅保存在当前浏览器。</p>
@@ -199,7 +200,7 @@
       <div class="tools"><button id="savePrivacy">保存脱敏词</button></div>
     </div>
     <div id="daily" hidden>
-      <div class="tools"><input id="briefDate" type="date"><button id="today">今天</button><button id="summaryAI">AI 整理</button><button id="briefDownload">导出简报</button></div>
+      <div class="tools"><select id="briefProject" aria-label="简报项目"></select><input id="briefDate" type="date"><button id="today">今天</button><button id="summaryAI">AI 整理</button><button id="briefDownload">导出简报</button></div>
       <p>按消息日期统计，缺失时使用采集日期。仅覆盖已归档片段。页面打开时自动更新，AI 整理需手动触发。</p>
       <div id="briefMetrics" class="facts"></div><pre id="briefText"></pre><pre id="briefResult" hidden></pre>
     </div>

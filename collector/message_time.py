@@ -92,6 +92,27 @@ def markers(text, height, width, *, live=True, now=None):
     return sorted(result, key=lambda pair: pair[0])
 
 
+def bracket_times(messages):
+    """Display only. Never write guesses back into evidence used by dedup."""
+    last = None
+    for i, m in enumerate(messages):
+        if not m.get("message_at"):
+            continue
+        if m["time_source"] not in ("wechat", "import"):
+            last = None
+            continue
+        if last is not None and 1 < i - last <= 6:
+            a = messages[last]
+            if a["segment"] == m["segment"] and a["message_at"] == m["message_at"]:
+                for mid in messages[last + 1 : i]:
+                    mid.update(
+                        message_at=m["message_at"],
+                        time_source="inferred",
+                        bracketed=True,
+                    )
+        last = i
+
+
 def assign(entries, labels):
     """Align by bubble position, including bubbles whose text OCR may fail."""
     index = 0

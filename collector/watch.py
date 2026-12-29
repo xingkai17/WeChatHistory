@@ -286,10 +286,12 @@ class Pages:
     def __init__(self):
         self.last = None
         self.cache = {}
+        self.labels = []
         self.stable_prefix = 0
 
     def read(self, image, *, group=False, times=None):
         self.stable_prefix = 0
+        carry = None
         current = None
         if self.last is not None and self.last.shape == image.shape:
             if np.array_equal(image, self.last):
@@ -316,6 +318,7 @@ class Pages:
                     # match tolerance. Re-read using the per-bubble cache.
                     self.strip, self.start = image, 0
                     break
+                before = self.start
                 if up:
                     self.strip = np.vstack((image[:d], self.strip[self.start :]))[
                         : len(image) * 5
@@ -326,6 +329,7 @@ class Pages:
                         (self.strip[: self.start + len(image)], image[-d:])
                     )[-len(image) * 5 :]
                     self.start = len(self.strip) - len(image)
+                carry = self.start - before + (d if up else -d)
                 break
             else:
                 self.strip, self.start = image, 0
@@ -339,6 +343,17 @@ class Pages:
             else boxes(self.strip)
         )
         labels = [(self.start + y, val) for y, val in times or []]
+        if carry is not None and times is not None:
+            # Carry only markers outside the new viewport, and only on a
+            # verified scroll. New observations replace everything in view.
+            labels.extend(
+                (y + carry, v)
+                for y, v in self.labels
+                if 0 <= y + carry < len(self.strip)
+                and not self.start <= y + carry < self.start + len(image)
+            )
+            labels.sort(key=lambda r: r[0])
+        self.labels = labels
         for box, stamp in zip(entries, assign(entries, labels)):
             y, x, w, h, sender = box
             key = (

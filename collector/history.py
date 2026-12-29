@@ -211,9 +211,29 @@ def merge(previous, fresh, *, confirmed=False, anchor=None):
                 raise ValueError("发言人冲突，保留独立片段")
             merged[i] = (*a[:3], a[3] or b[3], a[4] or b[4], *a[5:])
             if len(a) == len(b) == 8:
-                if a[5] and b[5] and a[5] != b[5] and "inferred" not in (a[6], b[6]):
+                # Import timestamps have seconds, the on-screen label only minutes.
+                # Preserve import precision, and never equate two distinct imports.
+                minute_match = (
+                    {a[6], b[6]} == {"import", "wechat"}
+                    and a[5]
+                    and b[5]
+                    and a[5] // 60 == b[5] // 60
+                    and len(set(old[max(0, shift) : min(len(old), shift + len(new))]))
+                    >= 3
+                )
+                if (
+                    a[5]
+                    and b[5]
+                    and a[5] != b[5]
+                    and "inferred" not in (a[6], b[6])
+                    and not minute_match
+                ):
                     raise ValueError("微信时间冲突，保留独立片段")
-                if b[5] and (not a[5] or (a[6] == "inferred" and b[6] == "wechat")):
+                if b[5] and (
+                    not a[5]
+                    or (a[6] == "inferred" and b[6] == "wechat")
+                    or (minute_match and b[6] == "import")
+                ):
                     merged[i] = (*merged[i][:5], b[5], b[6], a[7])
 
         def align(row):

@@ -68,6 +68,17 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     await p.selectOption('#projectType',{label:'变更记录'});
     assert.equal(await p.locator('#records article').count(),1);
     assert.match(await p.innerText('#records'),/调整接口/);
+    await p.getByRole('button',{name:'记入项目',exact:true}).click();
+    assert.match(await p.innerText('.memoryBox'),/已标记 · 1/);
+    await p.click('#askCurrent');
+    assert.equal(await p.inputValue('#askProject'),'支付');
+    await p.fill('#question','进展');
+    await p.click('#ask');
+    await p.waitForSelector('#evidence button');
+    assert.match(last.content,/项目标记/);
+    assert.doesNotMatch(last.content,/周末|排期你负责|今天上线/);
+    await p.locator('#evidence button').first().click();
+    assert.equal(await p.locator('#records article details[open]').count(),1);
     await tab('tasks');
     await p.selectOption('#state',{label:'疑似已解决'});
     assert.match(await p.innerText('#records'),/我明天跟进支付问题/);
@@ -110,6 +121,18 @@ const archive=[{id:'aaaaaaaaaaaaaaaa',title:'研发组',category:'普通微信�
     assert.match(await p.innerText('.taskDetails'),/已完成/);
     await tab('projects');
     assert.equal(await p.inputValue('#projectName'),'支付');
+    assert.match(await p.innerText('.memoryBox'),/已标记 · 1/);
+    await p.click('#askCurrent');
+    await p.route('**/api/model',route=>route.fulfill({status:503,body:'Unavailable'}));
+    await p.fill('#question','进展');
+    await p.click('#ask');
+    await p.waitForFunction(()=>document.querySelector('#answer').textContent.includes('本地检索摘录'));
+    await p.unroute('**/api/model');
+    await p.route('**/api/model',route=>{
+      last=route.request().postDataJSON();
+      return route.fulfill({json:'测试草稿'});
+    });
+    await tab('projects');
     await p.click('#removeProject');
     await tab('reports');
     assert.doesNotMatch(await p.innerText('#records'),/需求文档/);

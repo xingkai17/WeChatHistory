@@ -159,7 +159,41 @@ def inspect(root):
                     "pairs": [[describe(l), describe(r)] for l, r in pairs],
                 }
             )
+    result["overlaps"] = linked(result["items"])
     return result
+
+
+def linked(items):
+    # Message identities are local to one snapshot. Link either side of any
+    # shared span, but count only distinct right-side rows for review.
+    owners = defaultdict(set)
+    targets = defaultdict(int)
+    for index, item in enumerate(items):
+        item["timed"] = any(
+            a["time"]
+            and a["time"] == b["time"]
+            and a["source"] == b["source"] == "wechat"
+            for a, b in item["pairs"]
+        )
+        item["related"] = 0
+        if item["reason"]:
+            continue
+        a, b, i, j, n = item["span"]
+        for k in range(n):
+            owners[item["key"], a, i + k].add(index)
+            owners[item["key"], b, j + k].add(index)
+            targets[item["key"], b, j + k] += 1
+    adjacent = defaultdict(set)
+    for group in owners.values():
+        for index in group:
+            adjacent[index].update(group)
+    for idx, group in adjacent.items():
+        items[idx]["related"] = len(group) - 1
+    return {
+        "distinct": len(targets),
+        "shared": sum(v > 1 for v in targets.values()),
+        "unverified": sum(not item["timed"] and not item["reason"] for item in items),
+    }
 
 
 def repair(root, p):

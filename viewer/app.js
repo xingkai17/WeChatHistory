@@ -35,7 +35,7 @@ function clock(t, seconds=false) {
   return pad(d.getHours())+':'+pad(d.getMinutes())+(seconds?':'+pad(d.getSeconds()):'');
 }
 function timeInfo(m) {
-  const label=m.time_source==='import'?'文件导入':m.time_source==='wechat'?'微信显示':m.time_source==='inferred'?'推算':'未知';
+  const label=m.time_source==='import'?'文件导入':m.time_source==='wechat'?'微信显示':m.bracketed?'同片段前后时间推算':m.time_source==='inferred'?'推算':'未知';
   const message=m.message_at?label+' '+clock(m.message_at):'消息时间未知';
   const capture=m.captured_at?'采集于 '+dayKey(m.captured_at)+' '+clock(m.captured_at,true):'采集时间未知';
   const info=el('div','time-info',message);
@@ -200,7 +200,7 @@ function renderThread(c,reset) {
       if(m.label) {
         const speaker=el('div','speaker');
         highlight(speaker,m.label);
-        if(m.avatar_match) speaker.append(el('small','avatar-match','头像匹配'));
+        if(m.avatar_match) speaker.append(el('small','avatar-match',m.avatar_evidence?'近似头像 · '+m.avatar_evidence+' 条依据':'头像匹配'));
         block.append(speaker);
       }
       block.append(bubble,timeInfo(m)); row.append(block);

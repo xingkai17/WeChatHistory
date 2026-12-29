@@ -66,6 +66,7 @@ def run(until):
     thread.start()
     observer=Observer()
     previous=previous_side=None
+    retry_at=0
     last_state=None
     refresh=0
     try:
@@ -81,28 +82,51 @@ def run(until):
                 left=(wid,edge,hashlib.sha256(frame[52:,:edge].tobytes()).digest())
                 status='foreground' if allowed('visible') else 'background'
                 if left!=previous_side:
-                    rows=scan(frame,edge)
+                    try:
+                        rows=scan(frame,edge)
+                    except (RuntimeError, ValueError, OSError, cv2.error):
+                        # A preview OCR failure must not block the verified chat.
+                        rows=[]
                     if rows and allowed('session'):
                         second_id,second=capture()
                         if second_id==wid and second.shape==frame.shape and (
                                 second[52:,:edge]==frame[52:,:edge]).all():
                             store.write('sidebar',rows)
                             previous_side=left
-                if current!=previous and allowed('session'):
-                    observer.sample(wid,frame)
+                if (current!=previous or time.monotonic()>=retry_at) and allowed('session'):
+                    accepted=observer.sample(wid,frame)
                     previous=current
+                    if accepted is False:
+                        observer=Observer()
+                    retry_at=time.monotonic()+10 if accepted is False else float('inf')
+                if retry_at!=float('inf'):
+                    status='no_text'
             except HeaderUnavailable as exc:
                 # Discard page matching state on title loss. Even an identical
                 # frame must be sampled again when a conversation returns.
                 status=exc.status
                 observer=Observer()
                 previous=None
-            except (SystemExit,ValueError,subprocess.SubprocessError,cv2.error,sqlite3.Error,OSError,IndexError):
-                if status in ('foreground','background'): status='unstable'
+            except (SystemExit,ValueError,subprocess.SubprocessError,cv2.error,sqlite3.Error,OSError,IndexError) as exc:
+                if str(exc)=='微信截图超时' or isinstance(exc,subprocess.TimeoutExpired):
+                    status='timeout'
+                elif str(exc) in ('unknown header','unknown footer'):
+                    status='layout'
+                elif isinstance(exc,sqlite3.Error):
+                    status='storage'
+                elif isinstance(exc,history.BlankFrame):
+                    status='blank'
+                elif status in ('foreground','background'):
+                    status='unstable'
                 observer=Observer()
                 previous=None
             if status!=last_state or time.monotonic()>=refresh:
-                store.write('window',[],status)
+                try:
+                    store.write('window',[],status)
+                except sqlite3.Error:
+                    # Retain the last heartbeat and retry once the lock clears.
+                    stop.wait(2)
+                    continue
                 last_state=status
                 refresh=time.monotonic()+15
             stop.wait(2)

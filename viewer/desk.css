@@ -78,3 +78,9 @@
 #projects:not([hidden])~#records .facts div{display:flex;align-items:center;justify-content:space-between;margin:0}
 #projects:not([hidden])~#records .facts b{font-size:20px}
 @media(max-width:720px){#projects:not([hidden])~#records .facts{grid-template-columns:1fr 1fr}}
+.memoryBox {background:#f0f8f4;border:1px solid #d2eadd;border-radius:12px;padding:16px;overflow-wrap:anywhere}
+.memoryLine {margin-top:12px;font-size:13px;line-height:1.7}
+.memoryLine summary {cursor:pointer;color:var(--green)}
+.memoryLine p {white-space:pre-wrap}
+#evidence button,#askProject,#briefProject {max-width:230px;overflow:hidden;text-overflow:ellipsis}
+#records .memoryBox button,#records article>button {padding:6px 10px;border-radius:8px;background:#e5f2ed;color:var(--green);font-size:13px}

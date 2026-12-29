@@ -410,10 +410,12 @@ function maskPrivate(text) {
   });
   async function run(node, task, content) {
     report($(node), '等待模型回复…');
+    const current=()=>node!=='briefResult'||$('briefText').textContent===content;
     try {
-      report($(node), await model(task, content));
+      const result=await model(task,content);
+      if(current())report($(node), result);
     } catch (e) {
-      report($(node), e.message);
+      if(current())report($(node), e.message);
     }
   }
   tap('applySkill', () => {
@@ -443,14 +445,39 @@ function maskPrivate(text) {
     r.chat.name +
     ' · ' +
     (r.time ? stamp(r.time, true) : '时间未知') +
-    (r.m.message_at ? '' : '（采集）') +
+    (r.m.time_source==='inferred'?'（推算）':r.m.message_at||!r.time?'':'（采集）') +
     ' · ' +
     r.speaker +
     ' · ' +
     r.text.slice(0, 230);
   function brief() {
     const date = $('briefDate').value;
-    const rows = records.filter((r) => dayKey(r.time) === date).sort((a, b) => b.time - a.time);
+    if (!date) {
+      $('briefText').textContent = '请选择日期';
+      $('briefMetrics').replaceChildren();
+      return;
+    }
+    const project = $('briefProject').value;
+    const scope = records.filter((r) => inProject(r, project));
+    const rows = scope.filter((r) => dayKey(r.time) === date).sort((a, b) => b.time - a.time);
+    const open = scope.filter((r) => r.task && stateOf(r) === '待跟进');
+    const due = open.filter((r) => reminder(r) && dayKey(reminder(r) / 1000) === date);
+    const carry = open.filter(
+      (r) => r.time && dayKey(r.time) < date && (reminder(r) ? dayKey(reminder(r) / 1000) < date : r.pledged),
+    );
+    const closed = scope.filter(
+      (r) =>
+        r.task &&
+        stateOf(r) === '已完成' &&
+        dayKey(
+          taskInfo(r)
+            .history.filter((h) => h.event === '已完成')
+            .at(-1)?.at / 1000,
+        ) === date,
+    );
+    const verify = [...new Set([...carry, ...due, ...rows])].filter(
+      (r) => r.task && stateOf(r) === '待跟进' && (r.m.followup ?? r.followup) != null,
+    );
     const tasks = rows.filter((r) => r.task && stateOf(r) === '待跟进');
     const decisions = rows.filter((r) => r.tags.includes('决策与背景') || r.tags.includes('变更记录'));
     const risks = rows.filter((r) => /风险|延期|故障|未解决|阻塞|失败|回滚/.test(r.text));
@@ -471,8 +498,15 @@ function maskPrivate(text) {
       card.append(el('small', '', name), el('b', '', String(n)));
       $('briefMetrics').append(card);
     }
-    const lines = ['# ' + date + ' 每日简报'];
+    const lines = [
+      '# ' + date + ' 每日简报 · ' + (project || '全部项目'),
+      '按当前跟进状态汇总。推算和采集日期仅供核对，时间均缺失的消息不计入当日讨论。',
+    ];
     for (const [heading, group] of [
+      ['当日提醒', due],
+      ['此前未闭环的承诺或过期提醒', carry],
+      ['有解决线索，待核实', verify],
+      ['当日标记完成', closed],
       ['待跟进', tasks],
       ['待回复候选', pending],
       ['决策与变更', decisions],
@@ -481,12 +515,20 @@ function maskPrivate(text) {
     ]) {
       lines.push(
         '\n## ' + heading + ' · ' + group.length,
-        ...group.slice(0, 12).map((r) => '- ' + sourceText(r)),
+        ...group.slice(0, 12).map((r) => {
+          const info = r.task ? taskInfo(r) : null;
+          const detail = info?.confirmed
+            ? [info.owner, info.due.replace('T', ' ')].filter(Boolean).join(' · ')
+            : '';
+          return '- ' + (detail ? detail + ' · ' : '') + sourceText(r);
+        }),
       );
     }
-    $('briefText').textContent = lines.join('\n');
+    const result = lines.join('\n');
+    if ($('briefText').textContent !== result) $('briefResult').hidden = true;
+    $('briefText').textContent = result;
   }
-  $('briefDate').onchange = () => {
+  $('briefProject').onchange = $('briefDate').onchange = () => {
     $('briefResult').hidden = true;
     brief();
   };
@@ -850,6 +892,8 @@ function maskPrivate(text) {
   });
   tap('vaultDisable', async () => showWorker(await api('vaultConfig', { enabled: false })));
   tap('vaultNow', async () => showWorker(await api('vaultRun')));
+  let lastWarning = false,
+    recoveredAt = 0;
   async function health() {
     try {
       const res = await api('health');
@@ -859,6 +903,11 @@ function maskPrivate(text) {
         uncertain_title: '标题识别重试中',
         locked: '锁屏或休眠',
         unstable: '画面不稳定',
+        timeout: '读取超时，自动重试',
+        layout: '聊天布局未确认，自动重试',
+        blank: '截图为空，自动重试',
+        storage: '数据库暂不可用，自动重试',
+        no_text: '暂无可读正文，10 秒后复查',
         unavailable: '微信窗口不可读',
         denied: '缺少权限',
         stopped: '采集已停止',
@@ -874,12 +923,21 @@ function maskPrivate(text) {
         if (msg) warnings.push(name + ' · ' + msg);
       }
       const text = warnings.join('，');
+      if (lastWarning && !text && ['foreground', 'background'].includes(res.window?.status))
+        recoveredAt = Date.now();
+      lastWarning = !!text;
+      const recovered =
+        recoveredAt && Date.now() - recoveredAt < 120000
+          ? '已恢复窗口读取 · ' + clock(recoveredAt / 1000, true)
+          : '';
       $('openCoverage').classList.toggle('needsAttention', !!text);
-      $('openCoverage').title = text || '采集覆盖';
+      $('openCoverage').title = text || recovered || '采集覆盖';
       const alert = $('qualityHealth');
       if (alert) {
         alert.textContent =
-          text || (res.window ? '近期未检测到采集异常' : '暂无采集心跳，请检查是否已开启三路采集');
+          text ||
+          recovered ||
+          (res.window ? '近期未检测到采集异常' : '暂无采集心跳，请检查是否已开启三路采集');
         alert.classList.toggle('needsAttention', !!text);
       }
     } catch {

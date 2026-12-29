@@ -19,6 +19,13 @@ function rebuildProjects(){
   select.replaceChildren(new Option('所有项目线索',''));
   for(const name of names) if(name) select.add(new Option(name,name));
   if(names.has(previous)) select.value=previous;
+  for(const id of ['askProject','briefProject']){
+    const menu=$(id), term=menu.value;
+    menu.replaceChildren(new Option('全部项目',''));
+    for(const name of names) if(name) menu.add(new Option(name,name));
+    if(term&&!names.has(term))menu.add(new Option(term,term));
+    menu.value=term;
+  }
 }
 function projectRows(){
   const term=$('projectName').value, filter=$('projectType').value;
@@ -32,6 +39,8 @@ function projectRows(){
     const stat=el('div');stat.append(el('small','',name),el('b','',String(n)));metrics.append(stat);
   }
   $('records').append(metrics);
+  $('askCurrent').disabled=!term;
+  projectSummary(term,rows);
   $('removeProject').disabled=!saved('wechat.projects',[]).includes(term);
   return rows.filter(r=>filter==='全部记录'||(filter==='待跟进'?r.task&&stateOf(r)==='待跟进':r.tags.includes(filter)))
     .sort((a,b)=>(a.time||Infinity)-(b.time||Infinity)||(a.chat===b.chat?a.i-b.i:0));
@@ -95,9 +104,10 @@ function inferClosures(){
     for(let i=r.i+1;i<Math.min(messages.length,r.i+61);i++){
       const m=messages[i];
       if(m.segment!==r.m.segment)break;
-      if(!actions.test(m.body)||/[?？]|还没|没有|尚未|未完成|能否|是否|[吗么]$/.test(m.body))continue;
+      if((r.pledged&&m.sender!=='me'&&!r.chat.category)||!actions.test(m.body)||/[?？]|还没|没有|尚未|未完成|能否|是否|[吗么]$/.test(m.body))continue;
       if(terms.some(t=>m.body.toLowerCase().includes(t))) {r.followup=i;break;}
     }
+    if(r.followup==null)r.followup=closureCandidate(r,terms);
   }
 }
 function learningKey(){
@@ -135,6 +145,12 @@ function initWorkspace(){
   $('learning').checked=saved('wechat.learn',false);
   $('learning').onchange=()=>{if(!$('learning').checked)comparisons.clear();persist('wechat.learn',$('learning').checked);clearDrafts();replyProfile();};
   $('forget').onclick=()=>{comparisons.clear();profileStore.removeItem('wechat.replyScores');profileStore.removeItem(learningKey());clearDrafts();replyProfile();$('replyStatus').textContent='已清除当前范围的采纳统计';};
+  $('askCurrent').onclick=()=>{
+    $('askProject').value=$('projectName').value;
+    $('kind').selectedIndex=0;
+    $('question').value='';
+    chooseView('knowledge');$('question').focus();
+  };
   $('addProject').onclick=()=>{
     const term=$('projectTerm').value.trim();
     if(!term)return;
@@ -235,4 +251,104 @@ function drawNetwork(){
   chatsHere.forEach((c,i)=>node(cy(i,chatsHere.length),'chatNode',c.name,c.group?'群聊':'单聊或公众号',
     ()=>{graphChat=c.id;graphPage=0;drawDesk();}));
   host.append(stage);
+}
+
+// Project memory stores references only. Re-check membership after any archive edit.
+function inProject(r,term){
+  return !term || (r.chat.name+' '+r.text).toLowerCase().includes(term.toLowerCase());
+}
+function memoryKey(term){return 'wechat.memory.'+personKey(term.toLowerCase());}
+function memoryId(r){return personKey(JSON.stringify([r.uid,r.m.nickname,r.m.captured_at,r.m.message_at]));}
+function memoryButton(r,term){
+  const key=memoryKey(term), id=memoryId(r);
+  const button=actionButton('',()=>{
+    const ids=new Set(saved(key,[]));
+    if(ids.has(id))ids.delete(id);else ids.add(id);
+    if(persist(key,[...ids]))drawDesk();
+  });
+  button.textContent=saved(key,[]).includes(id)?'移出项目记忆':'记入项目';
+  return button;
+}
+function projectSummary(term,rows){
+  if(!term)return;
+  const pins=new Set(saved(memoryKey(term),[]));
+  const box=el('div','memoryBox');
+  box.append(el('b','','项目记忆 · '+term));
+  for(const [title,group] of [
+    ['已标记',rows.filter(r=>pins.has(memoryId(r)))],
+    ['决策与变更',rows.filter(r=>r.tags.some(t=>['决策与背景','变更记录'].includes(t)))],
+    ['未闭环',rows.filter(r=>r.task&&stateOf(r)==='待跟进')]
+  ]){
+    const line=el('div','memoryLine');
+    line.append(el('b','',title+' · '+group.length));
+    for(const r of group.sort((a,b)=>b.time-a.time).slice(0,title==='已标记'?20:3)){
+      const ref=el('details');
+      ref.append(el('summary','',stampRow(r)+' · '+r.text.slice(0,60)),el('p','',source(r)+'\n'+r.text));
+      if(title==='已标记')ref.append(memoryButton(r,term));
+      line.append(ref);
+    }
+    box.append(line);
+  }
+  $('records').append(box);
+}
+function relevantEvidence(q,rows){
+  const term=$('askProject').value;
+  const pins=new Set(term?saved(memoryKey(term),[]):[]);
+  const set=new Set();
+  const hits=ranked(q,rows);
+  return (hits.length?hits:rows.slice()).sort((a,b)=>Number(pins.has(memoryId(b)))-Number(pins.has(memoryId(a)))).filter(r=>{
+    const key=JSON.stringify([r.chat.id,r.speaker,r.text,r.m.message_at]);
+    if(set.has(key))return false;
+    set.add(key);return true;
+  }).slice(0,16);
+}
+function evidenceLinks(sample,text){
+  const box=$('evidence');
+  const cited=new Set([...text.matchAll(/\[(\d+)\]/g)].map(m=>Number(m[1])));
+  box.replaceChildren(el('b','',cited.size?'引用原文':'检索依据 · 模型未标注编号'));
+  const ids=sample.map(r=>selectedRows.indexOf(r)+1);
+  if([...cited].some(i=>!ids.includes(i)))box.append(el('small','','存在无效引用，请核对'));
+  for(const i of ids){
+    if(cited.size&&!cited.has(i))continue;
+    const r=selectedRows[i-1];
+    box.append(actionButton('['+i+'] '+r.chat.name,()=>{
+      limit=Math.max(i,limit);
+      $('records').querySelector('.rows')?.remove(); renderRows();
+      const card=$('records').querySelector('.rows').children[i-1];
+      card.querySelector('details').open=true;
+      card.scrollIntoView({block:'center'});
+    }));
+  }
+  box.hidden=false;
+}
+
+// An inferred deadline is a suggestion, never a scheduled notification.
+function triage(r){
+  const at=reminder(r);
+
+  if(at && at<=Date.now())return ['已设提醒到期',0];
+  if(at && dayKey(at/1000)===dayKey(Date.now()/1000))return ['今日提醒',1];
+  if((r.m.followup??r.followup)!=null)return ['待核实结果',2];
+  if(/阻塞|紧急|尽快|抓紧|故障|马上|P0/i.test(r.text))return ['紧急候选',1];
+  if(overdue(r))return ['超过一天',3];
+  return [r.pledged?'我的承诺':'常规跟进',r.pledged?4:5];
+}
+function closureCandidate(r,terms){
+  // Across disconnected fragments, require a real timestamp, an explicit
+  // completion, the same actor for promises and a single distinct hit.
+  if(!r.m.message_at||r.m.time_source==='inferred')return;
+  const strong=terms.filter(t=>t.length>=4);
+  if(!strong.length)return;
+  let found;
+  for(const [i,m] of r.chat.messages.entries()){
+    if(m.segment===r.m.segment || !m.message_at || m.time_source==='inferred' ||
+       m.message_at<=r.m.message_at || m.message_at-r.m.message_at>14*86400 ||
+       (r.pledged&&m.sender!=='me'))continue;
+    if(!/已(?:经)?(?:处理|修复|解决|完成|更新|上线|提交|恢复)/.test(m.body)||
+       /[?？]|还没|没有|尚未|未完成|能否|是否|[吗么]$/.test(m.body))continue;
+    if(!strong.some(t=>m.body.toLowerCase().includes(t)))continue;
+    if(found!==undefined)return;
+    found=i;
+  }
+  return found;
 }

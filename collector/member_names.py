@@ -51,9 +51,15 @@ def resolve_members(messages):
                 for k, v in samples.items()
                 if v is not None and (bits ^ v).bit_count() <= 2
             ]
-            if len(near) == 1 and counts[near[0]] >= 2:
-                key = near[0]
-                candidates = known[key]
+            votes = set().union(*(known[k] for k in near))
+            if len(votes) == 1 and sum(counts[k] for k in near) >= 2:
+                # A tie between different avatar variants must not collapse
+                # two members sharing a nickname.
+                nearest = min(near, key=lambda k: (bits ^ samples[k]).bit_count())
+                if all((samples[nearest] ^ samples[k]).bit_count() <= 2 for k in near):
+                    key = nearest
+                    candidates = votes
+                    msg["avatar_evidence"] = sum(counts[k] for k in near)
         if not name and len(candidates) == 1:
             name = spelling[next(iter(candidates))]
             msg["avatar_match"] = True
