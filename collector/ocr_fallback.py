@@ -1,16 +1,23 @@
 """Offline OCR when Vision is unavailable. Accept only a PNG on stdin."""
+
 import json
-from functools import lru_cache
 import sys
+from threading import local
 
 import cv2
 import numpy as np
 from rapidocr_onnxruntime import RapidOCR
 
+_worker = local()
 
-@lru_cache(maxsize=1)
+
 def engine():
-    return RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1, use_cls=False)
+    # RapidOCR pipelines carry mutable per-image state.
+    if not hasattr(_worker, "ocr"):
+        _worker.ocr = RapidOCR(
+            intra_op_num_threads=2, inter_op_num_threads=1, use_cls=False
+        )
+    return _worker.ocr
 
 
 def read(data):
@@ -20,10 +27,18 @@ def read(data):
     rows = []
     for points, text, confidence in result or []:
         xs, ys = zip(*points)
-        rows.append([text, min(xs)/width, min(ys)/height,
-                     (max(xs)-min(xs))/width, (max(ys)-min(ys))/height, float(confidence)])
+        rows.append(
+            [
+                text,
+                min(xs) / width,
+                min(ys) / height,
+                (max(xs) - min(xs)) / width,
+                (max(ys) - min(ys)) / height,
+                float(confidence),
+            ]
+        )
     return rows
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print(json.dumps(read(sys.stdin.buffer.read())))

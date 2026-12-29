@@ -132,7 +132,9 @@ func backupOCR(_ data: Data, remember: Bool) -> Bool {
         if args[1] == "ready" {
             exit(ready(args[2]) ? 0 : 75)
         }
-        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else {
+            fail("无法获取可见窗口列表")
+        }
         let popups = content.windows.filter {
             $0.owningApplication?.bundleIdentifier == bundle && (210...480).contains($0.frame.width) && (115...680).contains($0.frame.height)
         }
@@ -251,8 +253,12 @@ func backupOCR(_ data: Data, remember: Bool) -> Bool {
         config.height = Int(rect.height)
         config.ignoreShadowsSingleWindow = true
         config.showsCursor = false
-        let image = try await SCScreenshotManager.captureImage(contentFilter:SCContentFilter(desktopIndependentWindow:win), configuration:config)
+        guard let image = try? await SCScreenshotManager.captureImage(
+            contentFilter:SCContentFilter(desktopIndependentWindow:win), configuration:config
+        ), let data = NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:]) else {
+            fail("微信窗口暂不可读")
+        }
         FileHandle.standardError.write(Data("\(win.windowID)".utf8))
-        FileHandle.standardOutput.write(NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:])!)
+        FileHandle.standardOutput.write(data)
     }
 }

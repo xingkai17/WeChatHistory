@@ -54,8 +54,10 @@ def capture():
                 raise SystemExit("微信截图超时") from None
 
 
-def capture_once():
-    p = subprocess.run([BIN, "capture"], check=False, capture_output=True, timeout=15)
+def capture_once(*, timeout=15):
+    p = subprocess.run(
+        [BIN, "capture"], check=False, capture_output=True, timeout=timeout
+    )
     if p.returncode:
         raise SystemExit(p.stderr.decode()[:180])
     frame = (

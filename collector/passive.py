@@ -444,13 +444,26 @@ def store(
         archive.db.close()
 
 
-class Observer:
+class Cadence:
+    """Brief fast polling after a change, bounded backoff for idle windows."""
+
     def __init__(self):
+        self.fast_until = 0
+
+    def delay(self, changed, now):
+        if changed:
+            self.fast_until = now + 4
+        return 0.45 if now < self.fast_until else 1.5
+
+
+class Observer:
+    def __init__(self, writable=None):
+        self.writable = writable
         self.key = None
         self.pages = Pages()
         self.last = None
 
-    def sample(self, wid, frame, contact=None):
+    def sample(self, wid, frame, contact=None, *, verification=None):
         name, start, members, marker = title(frame)
         image = viewport(frame, start)
         key = (wid, name, start, image.shape, members, marker, contact)
@@ -461,7 +474,7 @@ class Observer:
         if self.last is not None and np.array_equal(self.last, image):
             return
         # Check the header again before processing a possible chat transition.
-        second_id, second = capture()
+        second_id, second = verification if verification is not None else capture()
         if second_id != wid or title(second) != (name, start, members, marker):
             raise ValueError("conversation changed")
         second_image = viewport(second, start)
@@ -470,6 +483,8 @@ class Observer:
             or np.mean(cv2.absdiff(image, second_image) > 12) > 0.005
         ):
             raise ValueError("still scrolling")
+        if self.writable and not self.writable():
+            raise ValueError("session changed")
         # Short-lived recommendation only. A title alone cannot authorize a merge.
         try:
             temp = capture_root / "last-group.tmp"
@@ -493,6 +508,8 @@ class Observer:
             return False
         rows = self.pages.read(image, group=members is not None, times=times)
         if rows is not None and (rows or other):
+            if self.writable and not self.writable():
+                raise ValueError("session changed")
             stats, count = store(
                 name,
                 rows,
@@ -593,7 +610,18 @@ def run(args):
     select_archive()
     stop.unlink(missing_ok=True)
     end = time.monotonic() + args.hours * 3600
-    observer = Observer()
+
+    def writable():
+        return (
+            not stop.exists()
+            and time.monotonic() < end
+            and allowed("session")
+            and (args.once or allowed("visible"))
+        )
+
+    cadence = Cadence()
+    retry_at = 0
+    observer = Observer(writable)
     fingerprint = None
     next_idle = 0
     blank = False
@@ -605,6 +633,7 @@ def run(args):
         "passive started", args.hours, "idle backfill", args.idle_backfill, flush=True
     )
     while not stop.exists() and time.monotonic() < end:
+        changed = False
         if inbox:
             try:
                 import_next(inbox, seen)
@@ -645,32 +674,44 @@ def run(args):
                     )
                     delay = 10 if not allowed("unattended") else 120
                 next_idle = time.monotonic() + delay
-                observer = Observer()
+                observer = Observer(writable)
                 fingerprint = None
                 continue
-            if args.once or allowed("visible"):
+            if args.once or (allowed("visible") and allowed("session")):
                 wid, frame = capture()
                 if blank:
                     print("微信窗口画面已恢复，重新识别会话", flush=True)
                     blank = False
                 current = (wid, hashlib.sha256(frame.tobytes()).digest())
-                if current != fingerprint:
-                    observer.sample(wid, frame)
+                changed = current != fingerprint
+                if changed or time.monotonic() >= retry_at:
+                    accepted = observer.sample(wid, frame)
                     fingerprint = current
+                    retry_at = (
+                        time.monotonic() + 10 if accepted is False else float("inf")
+                    )
+                    if accepted is False:
+                        observer = Observer(writable)
             else:
-                observer = Observer()
+                observer = Observer(writable)
                 fingerprint = None
-        except (SystemExit, subprocess.SubprocessError, ValueError, cv2.error) as error:
+        except (
+            SystemExit,
+            subprocess.SubprocessError,
+            ValueError,
+            cv2.error,
+            sqlite3.Error,
+        ) as error:
             if isinstance(error, BlankFrame) and not blank:
                 print(error, "跳过本帧，等待画面恢复", flush=True)
                 blank = True
-            observer = Observer()
+            observer = Observer(writable)
             fingerprint = None
             if args.once:
                 raise
         if args.once:
             break
-        time.sleep(2)
+        time.sleep(cadence.delay(changed, time.monotonic()))
     print("passive stopped", flush=True)
 
 

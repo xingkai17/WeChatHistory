@@ -7,6 +7,37 @@ from collector.history import merge, message_key
 from collector.member_names import folded
 
 
+def repeated_group_view(old, fresh):
+    """Suppress only full, recent replays with conflicting OCR names."""
+    if len(old) != len(fresh) or len(fresh) < 5:
+        return False
+    stamps = set()
+    conflict = False
+    for a, b in zip(old, fresh):
+        if a[:2] != b[:2] or a[4:7] != b[4:7] or b[6] == "import":
+            return False
+        if not a[7] or not b[7] or not 0 <= b[7] - a[7] <= 90:
+            return False
+        if b[6] == "wechat" and b[5]:
+            stamps.add(b[5] // 60)
+        if b[0] == "other":
+            if not re.fullmatch(r"[0-9a-fA-F]{16}", b[4] or ""):
+                return False
+            if not 12 <= int(b[4], 16).bit_count() <= 52:
+                return False
+            if not a[3] and b[3]:
+                return False  # Keep normal nickname enrichment available.
+            if a[3] and b[3] and folded(a[3]) != folded(b[3]):
+                conflict = True
+    return (
+        conflict
+        and len(stamps) >= 2
+        and {r[0] for r in fresh} == {"other", "me"}
+        and len({r[1] for r in fresh}) >= 5
+        and sum(len(r[1]) for r in fresh) >= 60
+    )
+
+
 def compatible(a, b, *, short=False, group=False):
     if a[0] != b[0] or (a[3] and b[3] and folded(a[3]) != folded(b[3])):
         return False

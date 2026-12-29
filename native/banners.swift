@@ -53,14 +53,17 @@ func bannerLines() -> [String:Any] {
         }
         if !lines.isEmpty {banners.append(lines)}
     }
+    guard unlocked() else {return ["state":"locked"]}
     return ["state":"listening","items":banners]
 }
 while true {
-    autoreleasepool {
-        if let data=try? JSONSerialization.data(withJSONObject:bannerLines()) {
+    let delay: TimeInterval = autoreleasepool {
+        let sample=bannerLines()
+        if let data=try? JSONSerialization.data(withJSONObject:sample) {
             FileHandle.standardOutput.write(data+Data([10]))
         }
+        return sample["state"] as? String == "listening" ? 0.5 : 2.0
     }
     if CommandLine.arguments.contains("--once") {break}
-    Thread.sleep(forTimeInterval:1)
+    Thread.sleep(forTimeInterval:delay)
 }

@@ -32,6 +32,7 @@ from collector.overlap import (
     compatible_time,
     distinct_spans,
     recent_overlap,
+    repeated_group_view,
 )
 from collector.speaker import identify
 
@@ -134,6 +135,8 @@ class Archive:
             "SELECT segment,sender,body,confidence,nickname,avatar_key,message_at,time_source,captured_at FROM messages ORDER BY segment,seq"
         ):
             groups.setdefault(key, []).append(tuple(message))
+        if group and any(repeated_group_view(old, rows) for old in groups.values()):
+            return
         # A stationary viewport can grow by a single short bubble. Only
         # extend a unique, complete segment backed by unchanged pixels.
         if 0 < stable_prefix < len(rows):

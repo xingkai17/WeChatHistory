@@ -3,6 +3,7 @@ import re
 import sqlite3
 import time
 import unicodedata
+from collections import Counter
 from contextlib import closing
 
 
@@ -98,11 +99,15 @@ class Store:
         with closing(sqlite3.connect(self.path,timeout=3)) as db, db:
             db.row_factory=sqlite3.Row
             db.execute('INSERT OR REPLACE INTO state VALUES(?,?,?)',(source,status,now))
+            counts=Counter(row[0] for row in rows) if source=='notification' else {}
             for name,body,stamp,unread in rows:
                 if not name or not body: continue
                 side=source=='sidebar'
                 recent=db.execute('SELECT * FROM items WHERE name=? ORDER BY id DESC LIMIT 10',(name,)).fetchall()
-                same=next((r for r in recent if r[source]),None)
+                # Several banners from one chat may be visible together.
+                # Re-observing A and B must not alternate inserts forever.
+                same=next((r for r in recent if r[source] and
+                           (counts.get(name,0)<2 or compatible(r['body'],body))),None)
                 match=None
                 if same and compatible(same['body'],body) and (
                         (side and same['stamp']==stamp and now-same['last_seen']<43200)
