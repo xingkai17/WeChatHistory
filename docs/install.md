@@ -228,4 +228,6 @@ npm install --prefix "$TEST_DIR" playwright-core
 NODE_PATH="$TEST_DIR/node_modules" node tests/test_desk.cjs
 ```
 
+验证跟进中心时，在一个终端运行 `../output/wechat/ai/env/bin/python -m tests.library_fixture`，另一个终端使用上面的测试依赖运行 `NODE_PATH="$TEST_DIR/node_modules" node tests/test_focus.cjs`。测试使用 18769 端口和虚构记录，完成后可停止临时服务。
+
 [返回首页](../README.md) · [更多采集模式](collection.md) · [工作助手使用说明](assistant.md)

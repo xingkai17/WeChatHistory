@@ -289,3 +289,35 @@ header #openCoverage.needsAttention::after {content:"!";font-weight:800}
 .auditPairs>div.variant {background:#fff3dc}
 .workerBox .tools {margin-bottom:0}
 #vaultEnable {color:var(--green);background:#e4f6ed}
+
+.focusLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 14px;
+}
+#library .focusLinks button {
+  flex: 1 1 auto;
+  color: var(--green);
+  background: #e2f3ed;
+  padding: 9px;
+}
+#library .focusLinks [aria-pressed=true] {
+  background: var(--green);
+  color: white;
+}
+#focusDesk .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0; }
+#focusDesk :is(select,input,button) { min-width: 0; max-width: 100%; }
+#focusDesk :is(input,select) { flex: 1 1 150px; }
+#focusDesk article > strong { display: block; white-space: pre-wrap; font-size: 15px; }
+#focusDesk article > small { display: block; margin-bottom: 6px; }
+#focusDesk .highlight { border-left: 4px solid var(--green); }
+#focusDesk summary { padding: 6px 0; }
+#focusDesk .focusCount { color: var(--green); font-weight: 600; }
+#focusEditor:not(:empty) { padding: 14px; background: #e5f4ee; border-radius: 12px; }
+.focusCorrection { display: block; color: var(--green); overflow-wrap: anywhere; max-width: 48ch; }
+#focusDesk button { padding: 8px 12px; background: #eaf7f3; color: var(--green); border-radius: 8px; }
+#focusDesk #focusEditor :is(input,select) { width: 100%; background: white; padding: 8px; margin: 5px 0; }
+#focusDesk #focusEditor button { margin: 4px 6px 4px 0; }
+#focusDesk #focusEditor button:last-child { background: transparent; }
+#focusDesk details b { display: block; color: var(--green); }

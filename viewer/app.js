@@ -203,7 +203,9 @@ function renderThread(c,reset) {
         if(m.avatar_match) speaker.append(el('small','avatar-match',m.avatar_evidence?'近似头像 · '+m.avatar_evidence+' 条依据':'头像匹配'));
         block.append(speaker);
       }
-      block.append(bubble,timeInfo(m)); row.append(block);
+      block.append(bubble,timeInfo(m));
+      if (typeof focusDesk !== 'undefined') focusDesk.annotate(block,c,m);
+      row.append(block);
     }
     box.append(row);
   }

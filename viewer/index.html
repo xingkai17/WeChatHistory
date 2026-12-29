@@ -129,13 +129,21 @@
 <dialog id="library" aria-label="资料中心">
   <div class="libHead"><h2>资料中心</h2><small>本机档案</small><select class="modelChoice" aria-label="资料模型"><option value="">本地 MLX</option></select><button id="libClose" aria-label="关闭资料中心">×</button></div>
   <nav id="libNav">
-    <button data-pane="home">工作首页</button><button data-pane="daily">每日简报</button><button data-pane="topics">跨项目分析</button>
+    <button data-pane="home">工作首页</button><button data-pane="focusDesk">跟进中心</button><button data-pane="daily">每日简报</button><button data-pane="topics">跨项目分析</button>
     <button data-pane="intake">导入管理</button><button data-pane="jobs">导入历史</button>
     <button data-pane="gallery">附件中心</button><button data-pane="quality">数据质量</button>
     <button data-pane="scenes">群聊与技能</button><button data-pane="accounts">账号管理</button><button data-pane="vault">同步与备份</button>
   </nav>
   <div id="libBody">
+    <div id="focusDesk" hidden>
+      <div id="focusTabs" class="focusLinks"></div>
+      <h3 id="focusTitle"></h3><p id="focusHint"></p>
+      <div id="focusTools" class="tools"></div>
+      <div id="focusResults"></div>
+      <div id="focusEditor"></div>
+    </div>
     <div id="home" hidden>
+      <div id="focusLinks" class="focusLinks"></div>
       <div id="numbers" class="facts"></div>
       <h3>需要关注</h3>
       <p>仅根据已采集片段推测，可能遗漏后续回复或线下处理。</p>
@@ -261,5 +269,6 @@
 <script src="/desk.js"></script>
 <script src="/app.js"></script>
 <script src="/hub.js"></script>
+<script src="/focus.js"></script>
 <script src="/library.js"></script>
 </html>

@@ -972,6 +972,7 @@ function maskPrivate(text) {
       selectChats('destinationChat', '新建会话');
       $('destinationChat').onchange();
     }
+    if (id === 'focusDesk') focusDesk.open();
     await hub(id);
     if (id === 'jobs') await jobs();
     if (id === 'daily') {

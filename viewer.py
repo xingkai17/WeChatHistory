@@ -21,6 +21,7 @@ from collector.previews import coverage
 from project_paths import DATA as ROOT, WEB as ASSETS
 
 FILES = {
+    "/focus.js": ("focus.js", "text/javascript"),
     "/knowledge.js": ("knowledge.js", "text/javascript"),
     "/hub.js": ("hub.js", "text/javascript"),
     "/account.js": ("account.js", "text/javascript"),
