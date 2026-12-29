@@ -83,6 +83,17 @@ def resolve(db, root, title, rows, other, members, prints, contact=None, marker=
         (title,),
     ).fetchall()
     if not current and members and title.startswith("群聊·"):
+        # Only explicitly verified OCR aliases may bypass a fresh message match.
+        aliases = db.execute(
+            """SELECT n.id,g.members,g.wecom FROM names n
+               JOIN conversations c USING(id) JOIN group_info g USING(id)
+               WHERE n.title=? AND n.reason='已核实群名识别差异'
+               AND c.title LIKE '群聊·%'""", (title,)
+        ).fetchall()
+        if len(aliases) == 1:
+            key, size, kind = aliases[0]
+            if group_ocr.compatible(size, kind, members, marker):
+                return key, None, {}
         candidates = group_ocr.variants(db, title)
         if len(candidates) == 1:
             key, size, kind = candidates[0]

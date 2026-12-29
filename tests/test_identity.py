@@ -72,6 +72,16 @@ class IdentityTests(unittest.TestCase):
             self.save("甲", ROWS[:3], prints=p), self.save("乙", ROWS, prints=p)
         )
 
+    def test_verified_group_alias_keeps_title(self):
+        name = "群聊·测试群新"
+        alias = "群聊·测试群市"
+        key = self.save(name, ROWS[:2], members=162, marker="likely")
+        with self.db:
+            self.db.execute("INSERT INTO names VALUES(?,?,1,'已核实群名识别差异')", (key, alias))
+        store(alias, ROWS[2:4], [], root=self.root, members=162, marker="likely")
+        self.assertEqual(self.db.execute("SELECT id,title FROM conversations").fetchall(), [(key,name)])
+        self.assertNotEqual(self.save(alias, ROWS[4:], members=163, marker="likely"),key)
+
     def test_confirm(self):
         key = self.save("甲", ROWS[:4])
         new = self.save("乙", ROWS[2:])

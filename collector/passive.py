@@ -481,7 +481,7 @@ def store(
         if (
             members
             and previous
-            and group_ocr.title_key(previous[0]) == group_ocr.title_key(title_text)
+            and (reason is None or group_ocr.title_key(previous[0]) == group_ocr.title_key(title_text))
         ):
             display = previous[0]
     archive = Archive(root / ("watch-" + digest))
