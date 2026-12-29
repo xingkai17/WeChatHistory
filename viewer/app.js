@@ -42,12 +42,12 @@ function timeHint(m) {
   return [a?'不早于 '+stamp(a,true):'',b?'不晚于 '+stamp(b,true):''].filter(Boolean).join(' · ');
 }
 function timeInfo(m) {
-  const label=m.time_source==='import'?'文件导入':m.time_source==='wechat'?'微信显示':m.bracketed?'同片段前后时间推算':m.time_source==='inferred'?'推算':'未知';
-  const message=m.message_at?(timeHint(m)||label)+' '+clock(m.message_at):timeHint(m)||'消息时间未知';
+  const label=m.time_source==='import'?'文件导入':m.time_source==='wechat'?'微信显示':m.bracketed?'同片段前后时间推算':m.time_source==='inferred'?'推算时间':'未知';
+  const message=m.message_at?(timeHint(m)||label)+' '+(m.time_source==='inferred'?stamp(m.message_at,true):clock(m.message_at)):timeHint(m)||'消息时间未知';
   const capture=m.captured_at?'采集于 '+dayKey(m.captured_at)+' '+clock(m.captured_at,true):'采集时间未知';
   const info=el('div','time-info',message);
   if(m.captured_at) info.append(el('span','captured',' · '+capture));
-  info.title=(m.message_at?dayKey(m.message_at)+' ':'')+message+' · '+capture;
+  info.title=(m.message_at&&m.time_source!=='inferred'?dayKey(m.message_at)+' ':'')+message+' · '+capture;
   return info;
 }
 function filterChats() {

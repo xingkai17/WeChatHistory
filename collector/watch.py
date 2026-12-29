@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from collector import group_ocr
+from collector import group_ocr, group_replay
 from collector.history import (
     BIN,
     ROOT,
@@ -135,6 +135,16 @@ class Archive:
             "SELECT segment,sender,body,confidence,nickname,avatar_key,message_at,time_source,captured_at FROM messages ORDER BY segment,seq"
         ):
             groups.setdefault(key, []).append(tuple(message))
+        if group and len(rows) >= 2 and groups:
+            fresh = max(groups) + 1
+            changes = group_replay.plan({**groups, fresh: rows}, focus=fresh)
+            rows = changes.pop(fresh, rows)
+            if changes:
+                group_replay.replace_segments(self.db, changes)
+                groups.update(changes)
+                self.export()
+            if not rows:
+                return
         if group and any(repeated_group_view(old, rows) for old in groups.values()):
             return
         # A stationary viewport can grow by a single short bubble. Only

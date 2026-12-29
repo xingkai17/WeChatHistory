@@ -8,6 +8,7 @@ from collections import defaultdict
 from contextlib import closing
 
 from archive_tools import review
+from collector import group_replay
 from collector.history import message_key
 from collector.overlap import boundary_match, compatible, variant
 from collector.watch import Archive
@@ -263,38 +264,19 @@ def repair(root, p):
         else:
             if p["version"] != digest([title, rows]):
                 raise ValueError
-            match = next(
-                (
-                    c
-                    for c in candidates(rows, title.startswith("群聊·"))
-                    if list(c[0]) == p["span"]
-                ),
-                None,
-            )
-            if not match or match[2]:
-                raise ValueError
-            (left, right, i, j, n), pairs, _, _ = match
-            a = [r for r in rows if r[0] == left]
-            b = [r for r in rows if r[0] == right]
-            for off, (l, r) in enumerate(pairs):
-                merged = fill(l, r) if p["op"] == "repair" else (*fill(l, r)[:7], l[7])
-                db.execute(
-                    "UPDATE history.messages SET nickname=?,avatar_key=?,message_at=?,time_source=?,captured_at=? WHERE segment=? AND seq=?",
-                    (*merged[3:], left, a[i + off][1]),
-                )
-            removed = 0
-            if p["op"] == "repair":
-                # Never invent continuity between two remaining sides of a gap.
-                db.execute("DELETE FROM history.messages WHERE segment=?", (right,))
-                for seg, part in [
-                    (right, b[:j]),
-                    (max(x[0] for x in rows) + 1 if j else right, b[j + n :]),
-                ]:
-                    db.executemany(
-                        f"INSERT INTO history.messages({FIELDS}) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        [(seg, k, *r[2:]) for k, r in enumerate(part, 1)],
-                    )
-                removed = n
+            if p["op"] == "reconcile_group":
+                if not title.startswith("群聊·"):
+                    raise ValueError
+                groups = defaultdict(list)
+                for segment, _, *msg in rows:
+                    groups[segment].append(tuple(msg))
+                changes = group_replay.plan(groups)
+                removed = sum(len(groups[k]) - len(v) for k, v in changes.items())
+                if not removed or removed != p["expected_removed"]:
+                    raise ValueError
+                group_replay.replace_segments(db, changes, attached=True)
+            else:
+                removed = _repair_span(db, rows, title, p)
             after = read(db)
             if after == rows or len(after) != len(rows) - removed:
                 raise ValueError
@@ -319,3 +301,39 @@ def repair(root, p):
     finally:
         archive.db.close()
     return {"ok": True}
+
+
+def _repair_span(db, rows, title, p):
+    match = next(
+        (
+            c
+            for c in candidates(rows, title.startswith("群聊·"))
+            if list(c[0]) == p["span"]
+        ),
+        None,
+    )
+    if not match or match[2]:
+        raise ValueError
+    (left, right, i, j, n), pairs, _, _ = match
+    a = [r for r in rows if r[0] == left]
+    b = [r for r in rows if r[0] == right]
+    for off, (l, r) in enumerate(pairs):
+        merged = fill(l, r) if p["op"] == "repair" else (*fill(l, r)[:7], l[7])
+        db.execute(
+            "UPDATE history.messages SET nickname=?,avatar_key=?,message_at=?,time_source=?,captured_at=? WHERE segment=? AND seq=?",
+            (*merged[3:], left, a[i + off][1]),
+        )
+    removed = 0
+    if p["op"] == "repair":
+        # Never invent continuity between two remaining sides of a gap.
+        db.execute("DELETE FROM history.messages WHERE segment=?", (right,))
+        for seg, part in [
+            (right, b[:j]),
+            (max(x[0] for x in rows) + 1 if j else right, b[j + n :]),
+        ]:
+            db.executemany(
+                f"INSERT INTO history.messages({FIELDS}) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                [(seg, k, *r[2:]) for k, r in enumerate(part, 1)],
+            )
+        removed = n
+    return removed
