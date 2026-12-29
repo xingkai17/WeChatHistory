@@ -11,8 +11,8 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-from collector import group_ocr
 
+from collector import group_ocr
 from collector.history import (
     BIN,
     ROOT,
@@ -26,6 +26,7 @@ from collector.history import (
     recognize,
 )
 from collector.message_time import assign
+from collector.overlap import recent_overlap
 from collector.speaker import identify
 
 
@@ -200,6 +201,13 @@ class Archive:
                 if not joined and combined == old:
                     return
                 matches.append((key, combined))
+            if not matches and not group and not joined:
+                overlap = recent_overlap(groups, rows)
+                if overlap:
+                    key, combined = overlap
+                    if combined == groups[key]:
+                        return
+                    matches.append(overlap)
             if not matches:
                 break
             if group and len(matches) > 1:
