@@ -14,7 +14,7 @@ def title_key(title):
     return (
         compact(title)
         .casefold()
-        .replace("組", "组")
+        .translate(str.maketrans("組側業樓棟項運營", "组侧业楼栋项运营"))
         .translate(str.maketrans("‐‑–—−", "-----"))
     )
 
@@ -89,13 +89,88 @@ def evidence(pairs):
     )
 
 
-def alignment(groups, fresh):
+VERIFIED = "已核实群名识别差异"
+
+
+def related(a, b):
+    """Only look for evidence, never equate groups on spelling alone."""
+    a, b = (title_key(s.removeprefix("群聊·")) for s in (a, b))
+    return a == b or (
+        len(a) == len(b) >= 8
+        and a[:-1] == b[:-1]
+        and all(
+            "一" <= s[-1] <= "鿿" and s[-1] not in "一二三四五六七八九十"
+            for s in (a, b)
+        )
+    )
+
+
+def bridge(left, right):
+    """Three boundary messages need two independently corroborated speakers."""
+    people = {}
+    texts = set()
+    for a, b in zip(left, right):
+        if min(len(a), len(b)) < 7 or a[0] != b[0] or "import" in (a[6], b[6]):
+            return False
+        if a[5] and b[5] and a[5] != b[5]:
+            return False
+        text = unicodedata.normalize("NFC", a[1]).translate(_PUNCT)
+        if text != unicodedata.normalize("NFC", b[1]).translate(_PUNCT):
+            return False
+        texts.add(text.strip())
+        if a[0] == "me":
+            continue
+        if not a[3] or a[3].casefold() != (b[3] or "").casefold():
+            return False
+        if not all(
+            k and re.fullmatch("[0-9a-f]{16}", k) and 12 <= int(k, 16).bit_count() <= 52
+            for k in (a[4], b[4])
+        ):
+            return False
+        if (int(a[4], 16) ^ int(b[4], 16)).bit_count() > 4:
+            return False
+        if people.setdefault(a[3].casefold(), (a[4], b[4])) != (a[4], b[4]):
+            return False
+    return (
+        len(texts) == 3
+        and sum(map(len, texts)) >= 24
+        and sum(len(t) >= 8 for t in texts) >= 2
+        and len(people) >= 2
+        and all(len(set(keys)) == len(people) for keys in zip(*people.values()))
+    )
+
+
+_PUNCT = str.maketrans("，。！？：；（）＠", ",.!?:;()@")
+
+
+def unique_span(rows, span):
+    def key(row):
+        return row[0], unicodedata.normalize("NFC", row[1]).translate(_PUNCT)
+
+    pattern = list(map(key, span))
+    keys = list(map(key, rows))
+    return sum(keys[i : i + 3] == pattern for i in range(len(keys) - 2)) == 1
+
+
+def alignment(groups, fresh, *, allow_bridge=True):
     if len(fresh) < 4:
         return None
     candidates = []
     for key, old in groups.items():
         if len(old) < 4:
             continue
+        if allow_bridge:
+            for shift in (len(old) - 3, 3 - len(fresh)):
+                left = old[max(0, shift) :][:3]
+                right = fresh[max(0, -shift) :][:3]
+                if (
+                    bridge(left, right)
+                    and unique_span(old, left)
+                    and unique_span(fresh, right)
+                ):
+                    candidates.append((key, shift))
+                    if len(candidates) > 1:
+                        return None
         # The two viewports must agree throughout their entire overlap.
         for shift in range(4 - len(fresh), len(old) - 3):
             start, end = max(0, shift), min(len(old), shift + len(fresh))
@@ -104,6 +179,20 @@ def alignment(groups, fresh):
                 if len(candidates) > 1:
                     return None
     return candidates[0] if candidates else None
+
+
+def verified_views(db, root, target, title, views):
+    """Same evidence policy on first sighting and later reconciliation."""
+    canonical = db.execute(
+        "SELECT title FROM conversations WHERE id=?", (target,)
+    ).fetchone()[0]
+    same = title_key(canonical) == title_key(title)
+    old = history(root, target)
+    return bool(views) and all(
+        not any(len(r) >= 7 and r[6] == "import" for r in rows)
+        and alignment(old, rows, allow_bridge=same)
+        for rows in views
+    )
 
 
 def compatible(size, kind, members, marker):
@@ -120,7 +209,7 @@ def variants(db, title):
         for key, old, n, kind in db.execute(
             "SELECT id,title,members,wecom FROM conversations JOIN group_info USING(id)"
         )
-        if title_key(old) == title_key(title)
+        if old.startswith("群聊·") and related(old, title)
     ]
 
 

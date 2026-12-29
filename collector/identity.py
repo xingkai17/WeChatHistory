@@ -7,8 +7,8 @@ import uuid
 from difflib import SequenceMatcher
 
 import cv2
-from collector import group_ocr
 
+from collector import group_ocr
 from collector.history import boxes
 
 
@@ -87,8 +87,9 @@ def resolve(db, root, title, rows, other, members, prints, contact=None, marker=
         aliases = db.execute(
             """SELECT n.id,g.members,g.wecom FROM names n
                JOIN conversations c USING(id) JOIN group_info g USING(id)
-               WHERE n.title=? AND n.reason='已核实群名识别差异'
-               AND c.title LIKE '群聊·%'""", (title,)
+               WHERE n.title=? AND n.reason=?
+               AND c.title LIKE '群聊·%'""",
+            (title, group_ocr.VERIFIED),
         ).fetchall()
         if len(aliases) == 1:
             key, size, kind = aliases[0]
@@ -102,8 +103,8 @@ def resolve(db, root, title, rows, other, members, prints, contact=None, marker=
                     "SELECT 1 FROM names WHERE id=? AND title=?", (key, title)
                 ).fetchone():
                     return key, None, {}
-                if group_ocr.alignment(group_ocr.history(root, key), rows):
-                    return key, "群名识别差异，连续消息和头像一致", {}
+                if group_ocr.verified_views(db, root, key, title, [rows]):
+                    return key, group_ocr.VERIFIED, {}
         if candidates:
             return (
                 uuid.uuid4().hex,
@@ -330,17 +331,26 @@ def decide(db, root, number, accept, *, automatic=False, reason=None):
         from collector.passive import group_info
 
         group_info(db, target, *info)
-    if automatic and group_ocr.title_key(name) == group_ocr.title_key(old):
+    if automatic and (
+        reason == group_ocr.VERIFIED
+        or group_ocr.title_key(name) == group_ocr.title_key(old)
+    ):
         name = old
     db.execute(
         "UPDATE conversations SET title=?,segments=?,total=?,mine=?,extra=?,updated=? WHERE id=?",
         (name, *stats, count, int(time.time()), target),
     )
     db.execute("UPDATE contact_ids SET id=? WHERE id=?", (target, source))
-    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='imports'").fetchone():
+    if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='imports'"
+    ).fetchone():
         db.execute("UPDATE imports SET chat=? WHERE chat=?", (target, source))
-    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='self_aliases'").fetchone():
-        db.execute("UPDATE OR IGNORE self_aliases SET scope=? WHERE scope=?", (target, source))
+    if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='self_aliases'"
+    ).fetchone():
+        db.execute(
+            "UPDATE OR IGNORE self_aliases SET scope=? WHERE scope=?", (target, source)
+        )
         db.execute("DELETE FROM self_aliases WHERE scope=?", (source,))
     db.execute("DELETE FROM conversations WHERE id=?", (source,))
     db.execute(
@@ -388,18 +398,15 @@ def reconcile(db, root, source, other):
                 and tuple(candidates[0][1:]) == (source, target, "pending")
                 and group_ocr.compatible(n, marker, size, kind)
             ):
-                old = group_ocr.history(root, target)
                 fresh = group_ocr.history(root, source)
-                if fresh and all(
-                    group_ocr.alignment(old, rows) for rows in fresh.values()
-                ):
+                if group_ocr.verified_views(db, root, target, title, fresh.values()):
                     decide(
                         db,
                         root,
                         candidates[0][0],
                         True,
                         automatic=True,
-                        reason="群名识别差异，后续消息和头像一致",
+                        reason=group_ocr.VERIFIED,
                     )
                     return target
     events = notice_names(other)

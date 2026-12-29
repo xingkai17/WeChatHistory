@@ -12,12 +12,15 @@ def repeated_group_view(old, fresh):
     if len(old) != len(fresh) or len(fresh) < 5:
         return False
     stamps = set()
+    avatars = set()
+    max_gap = 0
     conflict = False
     for a, b in zip(old, fresh):
         if a[:2] != b[:2] or a[4:7] != b[4:7] or b[6] == "import":
             return False
-        if not a[7] or not b[7] or not 0 <= b[7] - a[7] <= 90:
+        if not a[7] or not b[7] or abs(b[7] - a[7]) > 1800:
             return False
+        max_gap = max(max_gap, abs(b[7] - a[7]))
         if b[6] == "wechat" and b[5]:
             stamps.add(b[5] // 60)
         if b[0] == "other":
@@ -25,12 +28,14 @@ def repeated_group_view(old, fresh):
                 return False
             if not 12 <= int(b[4], 16).bit_count() <= 52:
                 return False
+            avatars.add(b[4])
             if not a[3] and b[3]:
                 return False  # Keep normal nickname enrichment available.
             if a[3] and b[3] and folded(a[3]) != folded(b[3]):
                 conflict = True
     return (
         conflict
+        and (max_gap <= 90 or len(avatars) >= 2)
         and len(stamps) >= 2
         and {r[0] for r in fresh} == {"other", "me"}
         and len({r[1] for r in fresh}) >= 5

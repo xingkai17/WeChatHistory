@@ -1,7 +1,6 @@
 """Observe the foreground conversation without generating input events."""
 
 import argparse
-from contextlib import closing
 import hashlib
 import itertools
 import json
@@ -10,14 +9,12 @@ import re
 import sqlite3
 import subprocess
 import time
+from contextlib import closing
 
 import cv2
 import numpy as np
 
-from collector import identity
-from collector import group_ocr
-from collector import idle
-from collector import message_time
+from collector import group_ocr, identity, idle, message_time
 from collector.history import ROOT, BlankFrame, allowed, boxes, capture, ocr
 from collector.watch import Archive, Pages
 
@@ -481,7 +478,10 @@ def store(
         if (
             members
             and previous
-            and (reason is None or group_ocr.title_key(previous[0]) == group_ocr.title_key(title_text))
+            and (
+                reason in (None, group_ocr.VERIFIED)
+                or group_ocr.title_key(previous[0]) == group_ocr.title_key(title_text)
+            )
         ):
             display = previous[0]
     archive = Archive(root / ("watch-" + digest))
