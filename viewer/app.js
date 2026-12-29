@@ -50,6 +50,12 @@ function timeInfo(m) {
   info.title=(m.message_at&&m.time_source!=='inferred'?dayKey(m.message_at)+' ':'')+message+' · '+capture;
   return info;
 }
+let showRepeats = false;
+function compactMessages(c, matches) {
+  if (showRepeats) return matches;
+  const visible = new Set(matches);
+  return matches.filter(m => !visible.has(c.messages[m.repeat_of]));
+}
 function filterChats() {
   const day=$('day').value, basis=$('basis').value;
   return chats.filter(c=>type==='all'||(type==='group')===Boolean(c.category)).map(c=>{
@@ -57,7 +63,7 @@ function filterChats() {
     const messages = c.messages.filter(m=>(!day||dayKey(m[basis])===day) &&
       (named||match(m.body)||match(m.label||"")));
     const extra = day ? [] : named ? c.extra : c.extra.filter(match);
-    return {...c,messages,extra};
+    return {...c,messages:compactMessages(c,messages),extra};
   }).filter(c=>(!day && match(c.name))||c.messages.length||c.extra.length);
 }
 function render(reset=true) {
@@ -232,8 +238,13 @@ async function load(force=false) {
     const statusChanged=await readStatus();
     if(raw!==lastData || force || statusChanged) {
       chats=JSON.parse(raw).map(prepareChat);
-      const total=chats.reduce((a,c)=>a+c.messages.length,0);
-      const mine=chats.reduce((a,c)=>a+c.messages.filter(m=>m.sender==='me').length,0);
+      const total=chats.reduce((a,c)=>a+compactMessages(c,c.messages).length,0);
+      const mine=chats.reduce((a,c)=>a+compactMessages(c,c.messages).filter(m=>m.sender==='me').length,0);
+      const repeats=chats.reduce((a,c)=>a+c.messages.filter(m=>Number.isInteger(m.repeat_of)).length,0);
+      const switcher=$('repeats');
+      switcher.hidden=!repeats;
+      switcher.textContent=showRepeats?'折叠重复':'已折叠 '+repeats+' 条';
+      switcher.onclick=()=>{showRepeats=!showRepeats;load(true);};
       $('stats').replaceChildren(el('b','',chats.length),'会话',el('b','',total),'消息',el('b','',mine),'我发送');
       refreshDesk();
       window.dispatchEvent(new Event("archive-loaded"));

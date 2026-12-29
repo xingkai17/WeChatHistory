@@ -117,6 +117,30 @@ def bounds(rows, clocks):
                     m.update(message_at=t, time_source="inferred", sidebar_time=True)
 
 
+def replay(pairs, group, left, right):
+    """Display hint only. Never identify a repeated message by body alone."""
+    texts = {x[1].strip() for x, _ in pairs}
+    size = sum(map(len, texts))
+    if len(texts) < 2 or any(x[1] != y[1] for x, y in pairs):
+        return False
+    if group and any(
+        x["sender"] == "other" and (
+            not x.get("nickname") or not y.get("nickname")
+            or not x.get("variant") or x["variant"] != y.get("variant")
+        ) for x, y in zip(left, right)
+    ):
+        return False
+    dated = all(x[5] and x[5] == y[5] and x[6] == y[6] == "wechat" for x, y in pairs)
+    if dated and (size >= 20 or len(texts) >= 3):
+        return True
+    if any(not x[7] or not y[7] for x, y in pairs):
+        return False
+    gap = max(abs(x[7] - y[7]) for x, y in pairs)
+    if gap <= 300 and size >= 20:
+        return True
+    return gap <= 14400 and len(texts) >= 4 and size >= 45
+
+
 def align(rows, group):
     # Reuse the same ambiguity and conflict checks as manual quality review.
     segments = defaultdict(list)
@@ -139,7 +163,13 @@ def align(rows, group):
             )
         )
     votes = defaultdict(set)
+    indices = {id(m): idx for idx, m in enumerate(rows)}
+    repeats = defaultdict(set)
     for (a, b, i, j, n), pairs, reason, fuzzy in candidates(data, group):
+        left_run, right_run = segments[a][i:i+n], segments[b][j:j+n]
+        if not reason and not fuzzy and n >= 2 and replay(pairs, group, left_run, right_run):
+            for old, new in zip(left_run, right_run):
+                repeats[indices[id(new)]].add(indices[id(old)])
         if reason or fuzzy or n < 3 or any(x[1] != y[1] for x, y in pairs):
             continue
         # Older archives may lack capture times. Require longer exact context.
@@ -158,6 +188,17 @@ def align(rows, group):
                     and not y.get("message_at")
                 ):
                     votes[id(y)].add(x["message_at"])
+    # Keep references in the original list so search, tasks and exports retain
+    # their ordinals. A chain must lead to one compatible earlier observation.
+    for idx in sorted(repeats):
+        roots = {rows[k].get("repeat_of", k) for k in repeats[idx]}
+        if len(roots) != 1:
+            continue
+        root = roots.pop()
+        x, y = rows[root], rows[idx]
+        if x.get("message_at") and y.get("message_at") and x["message_at"] != y["message_at"]:
+            continue
+        y["repeat_of"] = root
     for m in rows:
         if len(votes.get(id(m), ())) == 1:
             t = next(iter(votes[id(m)]))

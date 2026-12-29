@@ -23,12 +23,22 @@ const assert = require('node:assert/strict');
       title: '群聊·春日市集筹备组'.repeat(4),
       category: '普通微信群',
       updated: now,
-      messages,
+      messages: [...messages, {...messages[0], segment: 2, repeat_of: 0, captured_at: now - 86400}],
       extra: [],
     };
     await page.route('**/api/history', (r) => r.fulfill({ json: [chat] }));
     await page.goto('http://127.0.0.1:18769/');
     await page.waitForSelector('.entry');
+    assert.equal(await page.locator('#thread .row').count(), 4);
+    await page.click('#repeats');
+    await page.waitForFunction(() => document.querySelectorAll('#thread .row').length === 5);
+    await page.click('#repeats');
+    await page.waitForFunction(() => document.querySelectorAll('#thread .row').length === 4);
+    assert.equal(await page.evaluate(() => {
+      const item={name:'示例',body:'同一条预览',stamp:'10:01',sidebar:1,first_seen:1000};
+      return compactPreviews([item,item,{...item,notification:1},{...item,stamp:'10:02'},
+        {...item,first_seen:100000}]).length;
+    }),4);
     for (const width of [1440, 1151, 1024, 981, 800, 741, 740, 390, 320]) {
       await page.setViewportSize({ width, height: 720 });
       const overflow = await page.evaluate(() =>

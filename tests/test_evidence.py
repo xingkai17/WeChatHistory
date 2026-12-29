@@ -92,6 +92,25 @@ class EvidenceTest(unittest.TestCase):
         enrich([{"id": "a", "messages": rows}], [])
         self.assertIsNone(rows[4]["message_at"])
 
+    def test_display_replay_preserves_raw_positions_and_identity(self):
+        texts = ["第一批物料明天上午到场", "第二批物料安排周五送达", "收到"]
+        rows = [bubble(t, s, captured=1000+s) for s in (1, 2, 3) for t in texts]
+        enrich([{"id": "a", "messages": rows}], [])
+        self.assertEqual([m.get("repeat_of") for m in rows], [None]*3 + [0,1,2]*2)
+        for field, value in (("variant", 2), ("nickname", "乙"), ("time_source", "import")):
+            rows = [dict(bubble(t, s), sender="other", nickname="甲", variant=1)
+                    for s in (1, 2) for t in texts]
+            rows[4][field] = value
+            enrich([{"id": "a", "category": "群", "messages": rows}], [])
+            self.assertFalse(any("repeat_of" in m for m in rows))
+
+    def test_display_keeps_short_and_conflicting_replies(self):
+        for texts, times in [(["好","收到"], (None,None)),
+                             (["今天我们一起出发去现场", "路上注意安全到了说一下"], (1440,1500))]:
+            rows = [bubble(t, s, at=at) for s, at in enumerate(times,1) for t in texts]
+            enrich([{"id":"a", "messages":rows}], [])
+            self.assertFalse(any("repeat_of" in m for m in rows))
+
     def test_short_tail_review_only(self):
         rows = [
             (s, i, sender, text, 1, None, None, None, "unknown", s * 900)

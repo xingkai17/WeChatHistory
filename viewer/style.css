@@ -215,3 +215,6 @@ footer button{gap:5px;white-space:nowrap;padding:7px 9px;border-radius:7px;font-
   #thread .bubble{font-size:14px;padding:8px 11px}
   #searchKey{display:none}
 }
+#repeats[hidden]{display:none}
+@media(max-width:1150px){body>header .local{display:none}}
+@media(max-width:480px){body>header:has(#repeats:not([hidden])) h1{display:none}}

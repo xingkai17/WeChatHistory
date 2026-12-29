@@ -591,6 +591,19 @@ async function readCoverage(){
   finally {readingCoverage=false;}
   if(view==='coverage' && $('desk').open) renderCoverage();
 }
+let showPreviewRepeats=false;
+function compactPreviews(items){
+  const seen=new Set();
+  return items.filter(r=>{
+    // Only repeated observations of the same dated sidebar entry. Notifications
+    // may represent distinct deliveries even with identical text.
+    if(!r.sidebar || r.notification || !r.stamp || !r.first_seen) return true;
+    const key=JSON.stringify([dayKey(r.first_seen),r.name,r.body,r.stamp,r.unread,r.matched,r.chat]);
+    if(seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 function renderCoverage(){
   const box=$('records');
   box.replaceChildren();
@@ -599,7 +612,15 @@ function renderCoverage(){
     $('explain').textContent=coverageData?'读取失败，请稍后刷新':'正在读取预览…';
     return;
   }
-  const {items,state}=coverageData;
+  const {items:rawItems,state}=coverageData;
+  const compact=compactPreviews(rawItems);
+  const items=showPreviewRepeats?rawItems:compact;
+  const folded=rawItems.length-compact.length;
+  if(folded){
+    const button=el('button','',showPreviewRepeats?'折叠重复预览':'已折叠 '+folded+' 条重复预览 · 展开');
+    button.onclick=()=>{showPreviewRepeats=!showPreviewRepeats;renderCoverage();};
+    box.append(button);
+  }
   const labels={foreground:'前台',background:'后台',listening:'监听中',locked:'锁屏或休眠',unstable:'等待画面稳定',
     timeout:'读取超时，自动重试',layout:'聊天布局未确认，自动重试',blank:'截图为空，自动重试',storage:'数据库暂不可用，自动重试',no_text:'暂无可读正文，10 秒后复查',
     empty_header:'标题区空白，等待打开会话',uncertain_title:'标题未确认，正在重试',
