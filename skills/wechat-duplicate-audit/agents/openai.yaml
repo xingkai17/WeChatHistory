@@ -1,0 +1,4 @@
+interface:
+  display_name: "微信消息与群聊查重"
+  short_description: "只读核查微信历史消息和群聊重复，区分页面已折叠和待确认项"
+  default_prompt: "使用 $wechat-duplicate-audit 检查我的本地微信档案中是否有重复消息和重复群。"
